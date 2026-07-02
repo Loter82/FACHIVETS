@@ -4,13 +4,14 @@ import { AreaChart, type CustomTooltipProps } from '@tremor/react';
 import type {
   DashboardKpiDto,
   DashboardPeriod,
+  RevenueTimelinePoint,
   RevenueTimelineResponse,
   TopCustomerDto,
   TopProductDto,
 } from '@unipro-crm/shared-types';
 import { fmt } from '@/shared/lib/format';
 
-/* ─────────────────── Public props ─────────────────── */
+/* ─────────────────── Public API ─────────────────── */
 
 export const PERIODS: Array<{ value: DashboardPeriod; label: string }> = [
   { value: 'today', label: 'Сьогодні' },
@@ -62,44 +63,90 @@ export function DashboardView(props: DashboardViewProps) {
     topProducts,
     onOpenCustomers,
   } = props;
-
   const periodLabel = PERIODS.find((p) => p.value === period)?.label ?? '';
 
   return (
-    <div className="space-y-6 pb-10">
+    <div className="space-y-4 pb-10 font-sans text-neutral-900">
       {/* Header */}
       <header className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-neutral-500">
-            Uniboost · звіт за період
-          </p>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight text-neutral-900 md:text-2xl">
+          <div className="text-[13px] text-neutral-500">
             Доброго дня, {userName}
-          </h1>
+          </div>
+          <div className="mt-0.5 text-lg font-semibold text-neutral-900">
+            Огляд · {periodLabel}
+          </div>
         </div>
         <PeriodTabs value={period} onChange={onPeriodChange} />
       </header>
 
       {showCustomRange && <CustomRangePicker {...customRange} />}
 
-      {/* Signature: receipt-tape hero */}
-      <ReceiptHero periodLabel={periodLabel} kpi={kpi} loading={loading} />
+      {/* Hero: revenue */}
+      <HeroCard
+        kpi={kpi}
+        timeline={timeline}
+        loading={loading}
+        periodLabel={periodLabel}
+      />
 
-      {/* Quiet metric strip */}
-      <MetricStrip kpi={kpi} loading={loading} onOpenCustomers={onOpenCustomers} />
+      {/* Row: profit (accent) + orders (white) */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <ProfitCard kpi={kpi} loading={loading} />
+        <MetricCard
+          label="продажі"
+          value={kpi ? fmt.num(kpi.ordersCount) : '—'}
+          delta={kpi ? fmt.delta(kpi.ordersCount, kpi.ordersCountPrev) : null}
+          hint={kpi ? `сер. чек ${fmt.money(kpi.avgCheck)}` : undefined}
+          loading={loading}
+        />
+      </div>
+
+      {/* Row: clients (clickable) + items + returns */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <MetricCard
+          label="клієнти"
+          value={kpi ? fmt.num(kpi.uniqueCustomers) : '—'}
+          delta={kpi ? fmt.delta(kpi.uniqueCustomers, kpi.uniqueCustomersPrev) : null}
+          hint="хто і на скільки купив"
+          onClick={onOpenCustomers}
+          loading={loading}
+        />
+        <MetricCard
+          label="одиниць"
+          value={kpi ? fmt.num(kpi.itemsSold) : '—'}
+          delta={null}
+          hint="товарів продано"
+          loading={loading}
+        />
+        <MetricCard
+          label="повернень"
+          value={kpi ? fmt.money(kpi.returnsSum) : '—'}
+          delta={null}
+          hint={
+            kpi && kpi.revenue > 0
+              ? `${((kpi.returnsSum / kpi.revenue) * 100).toFixed(1)}% від виторгу`
+              : undefined
+          }
+          negative
+          loading={loading}
+        />
+      </div>
+
+      {/* Sales structure */}
+      <SalesStructureCard kpi={kpi} loading={loading} />
 
       {/* Revenue chart */}
-      <RevenueChartSection timeline={timeline} loading={loading} />
+      <RevenueChartCard timeline={timeline} loading={loading} />
 
-      {/* Two-column bottom */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <TopProductsSection products={topProducts} loading={loading} className="lg:col-span-7" />
-        <TopCustomersSection
+      {/* Top customers + top products */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <TopCustomersCard
           customers={topCustomers}
           loading={loading}
           onOpenAll={onOpenCustomers}
-          className="lg:col-span-5"
         />
+        <TopProductsCard products={topProducts} loading={loading} />
       </div>
     </div>
   );
@@ -115,8 +162,11 @@ function PeriodTabs({
   onChange: (p: DashboardPeriod) => void;
 }) {
   return (
-    <nav className="-mx-4 overflow-x-auto px-4 md:mx-0 md:overflow-visible md:px-0" aria-label="Період">
-      <div className="inline-flex w-max items-center gap-x-0 border border-neutral-200 bg-white p-[3px]">
+    <nav
+      aria-label="Період"
+      className="-mx-4 overflow-x-auto px-4 md:mx-0 md:overflow-visible md:px-0"
+    >
+      <div className="inline-flex w-max items-center rounded-full border border-neutral-200 bg-white p-1 shadow-sm">
         {PERIODS.map((p) => {
           const active = p.value === value;
           return (
@@ -124,9 +174,9 @@ function PeriodTabs({
               key={p.value}
               type="button"
               onClick={() => onChange(p.value)}
-              className={`px-3 py-1.5 text-[13px] font-medium transition-colors ${
+              className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
                 active
-                  ? 'bg-neutral-900 text-white'
+                  ? 'bg-neutral-900 text-white shadow-sm'
                   : 'text-neutral-500 hover:text-neutral-900'
               }`}
             >
@@ -151,7 +201,7 @@ function CustomRangePicker({
   onToChange,
 }: CustomRangeProps) {
   return (
-    <div className="flex flex-col gap-3 border border-neutral-200 bg-white p-3 md:flex-row md:items-center md:gap-6 md:p-4">
+    <div className="flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm md:flex-row md:items-center md:gap-6">
       <label className="flex items-center gap-2">
         <span className="font-mono text-[11px] uppercase tracking-wider text-neutral-500">
           Місяць
@@ -161,7 +211,7 @@ function CustomRangePicker({
           value={monthValue}
           max={today.slice(0, 7)}
           onChange={(e) => onMonthChange(e.target.value)}
-          className="h-9 border border-neutral-200 bg-white px-2 font-mono text-sm tabular-nums focus:border-neutral-900 focus:outline-none"
+          className="h-9 rounded-lg border border-neutral-200 bg-white px-2 font-mono text-sm tabular-nums focus:border-neutral-900 focus:outline-none"
         />
       </label>
       <div className="hidden h-6 w-px bg-neutral-200 md:block" />
@@ -174,7 +224,7 @@ function CustomRangePicker({
           value={customFrom}
           max={customTo || today}
           onChange={(e) => onFromChange(e.target.value)}
-          className="h-9 border border-neutral-200 bg-white px-2 font-mono text-sm tabular-nums focus:border-neutral-900 focus:outline-none"
+          className="h-9 rounded-lg border border-neutral-200 bg-white px-2 font-mono text-sm tabular-nums focus:border-neutral-900 focus:outline-none"
         />
         <span className="text-neutral-400">—</span>
         <input
@@ -183,304 +233,257 @@ function CustomRangePicker({
           min={customFrom}
           max={today}
           onChange={(e) => onToChange(e.target.value)}
-          className="h-9 border border-neutral-200 bg-white px-2 font-mono text-sm tabular-nums focus:border-neutral-900 focus:outline-none"
+          className="h-9 rounded-lg border border-neutral-200 bg-white px-2 font-mono text-sm tabular-nums focus:border-neutral-900 focus:outline-none"
         />
       </div>
     </div>
   );
 }
 
-/* ─────────────────── Receipt hero (signature) ─────────────────── */
+/* ─────────────────── Hero card (gradient signature) ─────────────────── */
 
-function ReceiptHero({
-  periodLabel,
+function HeroCard({
   kpi,
+  timeline,
   loading,
+  periodLabel,
 }: {
-  periodLabel: string;
   kpi: DashboardKpiDto | undefined;
+  timeline: RevenueTimelineResponse | undefined;
   loading: boolean;
+  periodLabel: string;
 }) {
-  const retail = kpi?.retailRevenue ?? 0;
-  const wholesale = kpi?.wholesaleRevenue ?? 0;
-  const returns = kpi?.returnsSum ?? 0;
-  const total = retail + wholesale;
-  const netRevenue = kpi?.revenue ?? 0;
-  const cogs = kpi?.cogs ?? 0;
-  const grossProfit = kpi?.grossProfit ?? 0;
-  const marginPct = kpi?.marginPct;
-  const revDelta = kpi ? fmt.delta(kpi.revenue, kpi.revenuePrev) : null;
-
-  const fromDate = kpi?.from ? new Date(kpi.from) : null;
-  const toDate = kpi?.to ? new Date(kpi.to) : null;
-  const dateRange =
-    fromDate && toDate
-      ? `${fmt.date(fromDate.toISOString())} — ${fmt.date(new Date(toDate.getTime() - 1).toISOString())}`
-      : null;
+  const delta = kpi ? fmt.delta(kpi.revenue, kpi.revenuePrev) : null;
+  const prevMoney = kpi?.revenuePrev;
 
   return (
-    <section aria-label="Звіт за період" className="relative">
-      {/* Top perforated edge */}
-      <Perforation />
-      <div className="border-x border-neutral-900/10 bg-white px-5 py-6 md:px-8 md:py-8">
-        {/* Report meta row */}
-        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-dashed border-neutral-300 pb-3 font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-500">
-          <span>
-            звіт · <span className="text-neutral-900">{periodLabel}</span>
-          </span>
-          {dateRange && <span className="tabular-nums">{dateRange}</span>}
-          {kpi && (
-            <span>
-              <span className="text-neutral-900 tabular-nums">{fmt.num(kpi.ordersCount)}</span>{' '}
-              продажів · <span className="text-neutral-900 tabular-nums">{fmt.num(kpi.uniqueCustomers)}</span>{' '}
-              клієнтів
-            </span>
+    <section
+      aria-label="Виторг"
+      className="relative overflow-hidden rounded-[28px] p-6 text-white md:p-8"
+      style={{
+        background:
+          'radial-gradient(ellipse at 30% 20%, rgba(196,181,253,0.9) 0%, transparent 55%), ' +
+          'radial-gradient(ellipse at 85% 80%, rgba(147,197,253,0.8) 0%, transparent 55%), ' +
+          'linear-gradient(135deg, #6366F1 0%, #8B5CF6 60%, #A855F7 100%)',
+      }}
+    >
+      {/* Decorative blurs */}
+      <div className="pointer-events-none absolute -right-16 -top-10 h-52 w-52 rounded-full bg-white/10 blur-md" />
+      <div className="pointer-events-none absolute -bottom-16 -left-10 h-40 w-40 rounded-full bg-fuchsia-400/30 blur-md" />
+
+      <div className="relative">
+        <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/80">
+          виторг · {periodLabel.toLowerCase()}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-2">
+          {loading ? (
+            <div className="h-11 w-60 animate-pulse rounded-lg bg-white/15 md:h-14 md:w-72" />
+          ) : (
+            <div className="font-mono text-5xl font-bold leading-none tracking-tight tabular-nums md:text-6xl">
+              {fmt.money(kpi?.revenue ?? 0)}
+            </div>
+          )}
+          {delta && !loading && (
+            <div className="font-mono inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 text-xs font-medium backdrop-blur-sm">
+              <span>{delta.value === 0 ? '—' : delta.positive ? '▲' : '▼'}</span>
+              {Math.abs(delta.value).toFixed(1)}%
+            </div>
           )}
         </div>
 
-        {/* Hero revenue */}
-        <div className="mt-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3">
-          <div>
-            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-500">
-              виторг
-            </div>
-            {loading ? (
-              <div className="mt-1 h-11 w-64 animate-pulse bg-neutral-100" />
-            ) : (
-              <div className="mt-1 font-mono text-[34px] font-semibold leading-none tracking-tight text-neutral-900 tabular-nums md:text-[44px]">
-                {fmt.money(kpi?.revenue ?? 0)}
-              </div>
-            )}
-          </div>
-          <div className="text-right">
-            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-500">
-              vs попередній
-            </div>
-            {loading ? (
-              <div className="mt-1 h-6 w-28 animate-pulse bg-neutral-100" />
-            ) : (
-              <InlineDelta delta={revDelta} previousMoney={kpi?.revenuePrev ?? null} />
-            )}
-          </div>
-        </div>
-
-        {/* Itemized breakdown */}
-        <ul className="mt-6 space-y-2 font-mono text-[13px] tabular-nums text-neutral-900 md:text-sm">
-          <ReceiptLine
-            label="роздріб · чек"
-            value={retail}
-            share={total > 0 ? (retail / total) * 100 : null}
-            loading={loading}
-          />
-          <ReceiptLine
-            label="опт · видаткова"
-            value={wholesale}
-            share={total > 0 ? (wholesale / total) * 100 : null}
-            loading={loading}
-          />
-          <ReceiptLine
-            label="повернення"
-            value={-returns}
-            share={total > 0 ? -(returns / total) * 100 : null}
-            loading={loading}
-            negative
-          />
-        </ul>
-
-        {/* Rule + net */}
-        <hr className="my-3 border-t border-dashed border-neutral-300" />
-        <ul className="space-y-2 font-mono text-[13px] tabular-nums text-neutral-900 md:text-sm">
-          <ReceiptLine label="чистий виторг" value={netRevenue} strong loading={loading} />
-          <ReceiptLine label="собівартість" value={-cogs} loading={loading} negative />
-        </ul>
-        <hr className="my-3 border-t border-neutral-900" />
-        <div className="flex items-baseline justify-between font-mono">
-          <span className="text-[13px] uppercase tracking-[0.14em] text-neutral-900 md:text-sm">
-            прибуток
-          </span>
-          <div className="flex items-baseline gap-3">
-            {loading ? (
-              <div className="h-6 w-32 animate-pulse bg-neutral-100" />
-            ) : (
+        {!loading && (
+          <div className="mt-2 text-[13px] text-white/80">
+            {prevMoney !== null && prevMoney !== undefined ? (
               <>
-                <span className="text-lg font-semibold tabular-nums text-neutral-900 md:text-xl">
-                  {fmt.money(grossProfit)}
-                </span>
-                <span
-                  className={`text-[12px] tabular-nums ${
-                    marginPct !== null && marginPct !== undefined && marginPct >= 0
-                      ? 'text-emerald-700'
-                      : 'text-neutral-500'
-                  }`}
-                >
-                  маржа {marginPct !== null && marginPct !== undefined ? `${marginPct.toFixed(1)}%` : '—'}
-                </span>
+                Попередній період:{' '}
+                <span className="font-mono tabular-nums">{fmt.money(prevMoney)}</span>
+                {delta && (
+                  <>
+                    {' '}·{' '}
+                    {delta.positive
+                      ? `на ${Math.abs(delta.value).toFixed(1)}% більше`
+                      : delta.value === 0
+                        ? 'без змін'
+                        : `на ${Math.abs(delta.value).toFixed(1)}% менше`}
+                  </>
+                )}
               </>
+            ) : (
+              <>Немає з чим порівняти — цей період поки що унікальний.</>
             )}
           </div>
+        )}
+
+        {/* Mini bars */}
+        <div className="mt-7">
+          <div className="mb-2 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-white/60">
+            <span>{timeline ? bucketLabel(timeline.bucket) : ''}</span>
+            {timeline && timeline.points.length > 0 && (
+              <span className="text-emerald-200">
+                ↑ середнє {compactMoney(avg(timeline.points))}
+              </span>
+            )}
+          </div>
+          <MiniBars timeline={timeline} loading={loading} />
         </div>
       </div>
-      {/* Bottom perforated edge */}
-      <Perforation />
     </section>
   );
 }
 
-function ReceiptLine({
-  label,
-  value,
-  share,
+function MiniBars({
+  timeline,
   loading,
-  strong,
-  negative,
 }: {
-  label: string;
-  value: number;
-  share?: number | null;
+  timeline: RevenueTimelineResponse | undefined;
   loading: boolean;
-  strong?: boolean;
-  negative?: boolean;
 }) {
-  return (
-    <li className="flex items-baseline justify-between gap-4">
-      <span
-        className={`uppercase tracking-[0.08em] ${
-          strong ? 'text-neutral-900' : 'text-neutral-600'
-        }`}
-      >
-        {label}
-      </span>
-      <span className="flex-1 self-end border-b border-dotted border-neutral-300" aria-hidden />
-      {loading ? (
-        <span className="inline-block h-4 w-24 animate-pulse bg-neutral-100" />
-      ) : (
-        <span
-          className={`shrink-0 tabular-nums ${
-            negative ? 'text-rose-700' : strong ? 'font-semibold text-neutral-900' : 'text-neutral-900'
-          }`}
-        >
-          {value < 0 ? `−${fmt.money(-value)}` : fmt.money(value)}
-        </span>
-      )}
-      {share !== null && share !== undefined && !loading && (
-        <span className="w-14 shrink-0 text-right text-neutral-500 tabular-nums">
-          {share >= 0 ? share.toFixed(1) : `−${Math.abs(share).toFixed(1)}`}%
-        </span>
-      )}
-    </li>
-  );
-}
+  const points = timeline?.points ?? [];
+  const max = points.length > 0 ? Math.max(...points.map((p) => p.revenue)) : 1;
+  const lastIdx = points.length - 1;
 
-function Perforation() {
-  return (
-    <svg
-      viewBox="0 0 240 4"
-      preserveAspectRatio="none"
-      className="block h-1 w-full text-neutral-400"
-      aria-hidden
-    >
-      <line
-        x1="0"
-        y1="2"
-        x2="240"
-        y2="2"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeDasharray="3 4"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-/* ─────────────────── Inline delta ─────────────────── */
-
-function InlineDelta({
-  delta,
-  previousMoney,
-}: {
-  delta: { value: number; positive: boolean } | null;
-  previousMoney: number | null;
-}) {
-  if (!delta) {
-    return <div className="mt-1 font-mono text-[11px] text-neutral-500">—</div>;
+  if (loading) {
+    return <div className="h-24 w-full animate-pulse rounded-lg bg-white/10" />;
   }
-  const arrow = delta.value === 0 ? '—' : delta.positive ? '↑' : '↓';
-  const color =
-    delta.value === 0
-      ? 'text-neutral-500'
-      : delta.positive
-        ? 'text-emerald-700'
-        : 'text-rose-700';
+  if (points.length === 0) {
+    return (
+      <div className="flex h-24 w-full items-center justify-center text-[11px] uppercase tracking-widest text-white/40">
+        немає даних
+      </div>
+    );
+  }
+
+  const labelEvery = Math.max(1, Math.ceil(points.length / 8));
+  const bucket = timeline?.bucket ?? 'day';
+
   return (
-    <div className="mt-1 flex flex-col items-end font-mono">
-      <span className={`text-sm font-semibold tabular-nums ${color}`}>
-        {arrow} {Math.abs(delta.value).toFixed(1)}%
-      </span>
-      {previousMoney !== null && (
-        <span className="text-[11px] tabular-nums text-neutral-500">
-          було {fmt.money(previousMoney)}
-        </span>
-      )}
-    </div>
+    <>
+      <div className="flex h-24 items-end justify-between gap-1">
+        {points.map((p, i) => {
+          const isLast = i === lastIdx;
+          const h = max > 0 ? Math.max(4, (p.revenue / max) * 100) : 4;
+          return (
+            <div
+              key={p.date}
+              className="flex-1 rounded-t-md transition-transform hover:translate-y-[-2px]"
+              title={`${formatTick(p.date, bucket)}: ${fmt.money(p.revenue)}`}
+              style={{
+                height: `${h}%`,
+                background: isLast
+                  ? 'linear-gradient(180deg, #ffffff 0%, #f0abfc 100%)'
+                  : 'linear-gradient(180deg, rgba(255,255,255,0.65), rgba(255,255,255,0.35))',
+              }}
+            />
+          );
+        })}
+      </div>
+      <div className="mt-2 flex justify-between font-mono text-[10px] text-white/60">
+        {points.map((p, i) => {
+          const isLast = i === lastIdx;
+          const show = isLast || i % labelEvery === 0;
+          return (
+            <span
+              key={p.date}
+              className={`flex-1 text-center ${
+                isLast ? 'font-semibold text-white' : ''
+              } ${show ? '' : 'opacity-0'}`}
+            >
+              {show ? formatTick(p.date, bucket) : '·'}
+            </span>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
-/* ─────────────────── Metric strip ─────────────────── */
+/* ─────────────────── Profit card (emerald accent) ─────────────────── */
 
-function MetricStrip({
+function ProfitCard({
   kpi,
   loading,
-  onOpenCustomers,
 }: {
   kpi: DashboardKpiDto | undefined;
   loading: boolean;
-  onOpenCustomers: () => void;
 }) {
+  const delta = kpi ? fmt.delta(kpi.grossProfit, kpi.grossProfitPrev) : null;
+  const marginDelta =
+    kpi && kpi.marginPct !== null && kpi.marginPctPrev !== null
+      ? kpi.marginPct - kpi.marginPctPrev
+      : null;
+
   return (
-    <div className="grid grid-cols-2 border border-neutral-200 bg-white md:grid-cols-4">
-      <MetricCell
-        label="Продажі"
-        value={kpi ? fmt.num(kpi.ordersCount) : '—'}
-        delta={kpi ? fmt.delta(kpi.ordersCount, kpi.ordersCountPrev) : null}
-        hint={kpi ? `сер. чек ${fmt.money(kpi.avgCheck)}` : undefined}
-        loading={loading}
-        divider="r"
-      />
-      <MetricCell
-        label="Клієнти"
-        value={kpi ? fmt.num(kpi.uniqueCustomers) : '—'}
-        delta={kpi ? fmt.delta(kpi.uniqueCustomers, kpi.uniqueCustomersPrev) : null}
-        hint="хто і на скільки купив"
-        loading={loading}
-        onClick={onOpenCustomers}
-        divider="r"
-      />
-      <MetricCell
-        label="Середній чек"
-        value={kpi ? fmt.money(kpi.avgCheck) : '—'}
-        delta={kpi ? fmt.delta(kpi.avgCheck, kpi.avgCheckPrev) : null}
-        loading={loading}
-        divider="r"
-      />
-      <MetricCell
-        label="Одиниць продано"
-        value={kpi ? fmt.num(kpi.itemsSold) : '—'}
-        delta={null}
-        loading={loading}
-      />
-    </div>
+    <section
+      aria-label="Прибуток"
+      className="relative overflow-hidden rounded-[24px] p-6 text-white"
+      style={{
+        background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
+      }}
+    >
+      <div className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-white/15 blur-md" />
+      <div className="relative">
+        <div className="flex items-baseline justify-between">
+          <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-white/80">
+            прибуток
+          </div>
+          {delta && !loading && (
+            <div className="font-mono inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium backdrop-blur-sm">
+              <span>{delta.value === 0 ? '—' : delta.positive ? '▲' : '▼'}</span>
+              {Math.abs(delta.value).toFixed(1)}%
+            </div>
+          )}
+        </div>
+        {loading ? (
+          <div className="mt-3 h-9 w-40 animate-pulse rounded-lg bg-white/15" />
+        ) : (
+          <div className="mt-3 font-mono text-4xl font-bold tabular-nums leading-none tracking-tight">
+            {fmt.money(kpi?.grossProfit ?? 0)}
+          </div>
+        )}
+        <div className="mt-3 flex items-baseline justify-between">
+          <div className="text-[12px] text-emerald-50">
+            маржа{' '}
+            <span className="font-mono font-semibold tabular-nums">
+              {kpi?.marginPct !== null && kpi?.marginPct !== undefined
+                ? `${kpi.marginPct.toFixed(1)}%`
+                : '—'}
+            </span>
+            {marginDelta !== null && (
+              <>
+                {' '}·{' '}
+                <span
+                  className={
+                    marginDelta >= 0 ? 'text-emerald-100' : 'text-rose-200'
+                  }
+                >
+                  {marginDelta >= 0 ? '+' : ''}
+                  {marginDelta.toFixed(1)}pp
+                </span>
+              </>
+            )}
+          </div>
+          {kpi && (
+            <div className="font-mono text-[11px] tabular-nums text-emerald-50/80">
+              собів. {fmt.money(kpi.cogs)}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
 
-function MetricCell({
+/* ─────────────────── Metric card (white) ─────────────────── */
+
+function MetricCard({
   label,
   value,
   delta,
   hint,
   loading,
   onClick,
-  divider,
+  negative,
 }: {
   label: string;
   value: string;
@@ -488,7 +491,7 @@ function MetricCell({
   hint?: string;
   loading: boolean;
   onClick?: () => void;
-  divider?: 'r';
+  negative?: boolean;
 }) {
   const clickable = !!onClick;
   const Wrapper: React.ElementType = clickable ? 'button' : 'div';
@@ -496,32 +499,34 @@ function MetricCell({
     <Wrapper
       type={clickable ? 'button' : undefined}
       onClick={onClick}
-      className={`group flex flex-col justify-between p-4 text-left transition-colors md:p-5 ${
-        divider === 'r' ? 'border-b border-neutral-200 md:border-b-0 md:border-r' : ''
-      } ${
+      className={`group flex flex-col justify-between rounded-[24px] border border-neutral-200 bg-white p-5 text-left shadow-sm transition-all ${
         clickable
-          ? 'cursor-pointer hover:bg-neutral-50 focus:outline-none focus-visible:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-neutral-900/20'
+          ? 'cursor-pointer hover:-translate-y-0.5 hover:border-neutral-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/40'
           : ''
       }`}
     >
-      <div className="flex items-center gap-1.5">
-        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-500">
+      <div className="flex items-center justify-between">
+        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-neutral-500">
           {label}
         </span>
         {clickable && (
-          <span className="font-mono text-[10px] text-neutral-400 group-hover:text-neutral-600">
+          <span className="text-purple-500 transition-colors group-hover:text-purple-700">
             ↗
           </span>
         )}
       </div>
       {loading ? (
-        <div className="mt-3 h-7 w-24 animate-pulse bg-neutral-100" />
+        <div className="mt-3 h-7 w-24 animate-pulse rounded-lg bg-neutral-100" />
       ) : (
-        <div className="mt-2 font-mono text-xl font-semibold tabular-nums text-neutral-900 md:text-2xl">
+        <div
+          className={`mt-3 font-mono text-2xl font-bold tabular-nums tracking-tight ${
+            negative ? 'text-rose-600' : 'text-neutral-900'
+          }`}
+        >
           {value}
         </div>
       )}
-      <div className="mt-1.5 flex items-baseline justify-between gap-2 font-mono text-[11px] tabular-nums">
+      <div className="mt-1 flex items-baseline gap-2 font-mono text-[11px] tabular-nums">
         {delta && !loading ? (
           <span
             className={
@@ -529,24 +534,180 @@ function MetricCell({
                 ? 'text-neutral-500'
                 : delta.positive
                   ? 'text-emerald-700'
-                  : 'text-rose-700'
+                  : 'text-rose-600'
             }
           >
-            {delta.value === 0 ? '—' : delta.positive ? '↑' : '↓'}{' '}
+            {delta.value === 0 ? '—' : delta.positive ? '▲' : '▼'}{' '}
             {Math.abs(delta.value).toFixed(1)}%
           </span>
         ) : (
           <span aria-hidden />
         )}
-        {hint && <span className="truncate text-neutral-400">{hint}</span>}
+        {hint && <span className="truncate text-neutral-500">{hint}</span>}
       </div>
     </Wrapper>
   );
 }
 
-/* ─────────────────── Revenue chart ─────────────────── */
+/* ─────────────────── Sales structure card ─────────────────── */
 
-function RevenueChartSection({
+function SalesStructureCard({
+  kpi,
+  loading,
+}: {
+  kpi: DashboardKpiDto | undefined;
+  loading: boolean;
+}) {
+  const retail = kpi?.retailRevenue ?? 0;
+  const wholesale = kpi?.wholesaleRevenue ?? 0;
+  const returns = kpi?.returnsSum ?? 0;
+  const total = retail + wholesale;
+  const retailPct = total > 0 ? (retail / total) * 100 : 0;
+  const wholesalePct = total > 0 ? (wholesale / total) * 100 : 0;
+  const returnsPct = total > 0 ? (returns / total) * 100 : 0;
+
+  return (
+    <section
+      aria-label="Структура продажів"
+      className="rounded-[24px] border border-neutral-200 bg-white p-5 shadow-sm md:p-6"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h2 className="text-base font-semibold text-neutral-900">
+            Звідки прийшли гроші
+          </h2>
+          <div className="mt-0.5 font-mono text-[11px] uppercase tracking-widest text-neutral-500">
+            роздріб · опт · повернення
+          </div>
+        </div>
+        {!loading && total > 0 && (
+          <div className="text-right">
+            <div className="font-mono text-[10px] uppercase tracking-widest text-neutral-500">
+              разом
+            </div>
+            <div className="font-mono text-sm font-semibold tabular-nums">
+              {fmt.money(total)}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bar */}
+      <div className="mt-4">
+        {loading ? (
+          <div className="h-3 w-full animate-pulse rounded-full bg-neutral-100" />
+        ) : total > 0 ? (
+          <div className="flex h-3 w-full overflow-hidden rounded-full bg-neutral-100">
+            <div
+              className="h-full transition-all"
+              style={{
+                width: `${retailPct}%`,
+                background: 'linear-gradient(90deg, #8B5CF6, #6366F1)',
+              }}
+              title={`Роздріб: ${retailPct.toFixed(1)}%`}
+            />
+            <div
+              className="h-full transition-all"
+              style={{
+                width: `${wholesalePct}%`,
+                background: 'linear-gradient(90deg, #10B981, #059669)',
+              }}
+              title={`Опт: ${wholesalePct.toFixed(1)}%`}
+            />
+          </div>
+        ) : (
+          <div className="h-3 w-full rounded-full bg-neutral-100" />
+        )}
+      </div>
+
+      {/* Legend rows */}
+      <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <StructureRow
+          colorClass="bg-gradient-to-r from-purple-500 to-indigo-500"
+          label="Роздріб"
+          sublabel={`${fmt.num(kpi?.retailOrders ?? 0)} прод. · чек РРО`}
+          value={fmt.money(retail)}
+          share={retailPct}
+          loading={loading}
+        />
+        <StructureRow
+          colorClass="bg-gradient-to-r from-emerald-500 to-emerald-600"
+          label="Опт"
+          sublabel={`${fmt.num(kpi?.wholesaleOrders ?? 0)} прод. · видаткова`}
+          value={fmt.money(wholesale)}
+          share={wholesalePct}
+          loading={loading}
+        />
+        <StructureRow
+          colorClass="bg-rose-400"
+          label="Повернення"
+          sublabel={
+            total > 0 ? `${returnsPct.toFixed(1)}% від виторгу` : '—'
+          }
+          value={fmt.money(returns)}
+          share={returnsPct}
+          loading={loading}
+          negative
+        />
+      </div>
+    </section>
+  );
+}
+
+function StructureRow({
+  colorClass,
+  label,
+  sublabel,
+  value,
+  share,
+  loading,
+  negative,
+}: {
+  colorClass: string;
+  label: string;
+  sublabel: string;
+  value: string;
+  share: number;
+  loading: boolean;
+  negative?: boolean;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-neutral-50/50 px-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${colorClass}`} />
+          <span className="text-[13px] font-medium text-neutral-900">{label}</span>
+        </div>
+        <div className="mt-1 truncate font-mono text-[11px] text-neutral-500">
+          {sublabel}
+        </div>
+      </div>
+      <div className="shrink-0 text-right">
+        {loading ? (
+          <div className="h-5 w-20 animate-pulse rounded bg-neutral-100" />
+        ) : (
+          <>
+            <div
+              className={`font-mono text-sm font-semibold tabular-nums ${
+                negative ? 'text-rose-600' : 'text-neutral-900'
+              }`}
+            >
+              {negative && share > 0 ? '−' : ''}
+              {value}
+            </div>
+            <div className="font-mono text-[10px] tabular-nums text-neutral-500">
+              {share.toFixed(1)}%
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────── Revenue chart card ─────────────────── */
+
+function RevenueChartCard({
   timeline,
   loading,
 }: {
@@ -563,28 +724,37 @@ function RevenueChartSection({
   }, [timeline]);
 
   return (
-    <section aria-label="Динаміка виторгу" className="border border-neutral-200 bg-white">
-      <header className="flex items-baseline justify-between border-b border-neutral-100 px-5 py-4 md:px-6">
-        <h2 className="text-base font-semibold tracking-tight text-neutral-900">Динаміка виторгу</h2>
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-500">
-          {timeline ? `${bucketLabel(timeline.bucket)} · ${chartData.length} точок` : 'завантаження'}
-        </span>
-      </header>
-      <div className="px-2 py-4 md:px-5">
+    <section
+      aria-label="Динаміка виторгу"
+      className="rounded-[24px] border border-neutral-200 bg-white p-5 shadow-sm md:p-6"
+    >
+      <div className="flex items-baseline justify-between">
+        <div>
+          <h2 className="text-base font-semibold text-neutral-900">
+            Динаміка виторгу
+          </h2>
+          <div className="mt-0.5 font-mono text-[11px] uppercase tracking-widest text-neutral-500">
+            {timeline
+              ? `${bucketLabel(timeline.bucket)} · ${chartData.length} точок`
+              : 'завантаження'}
+          </div>
+        </div>
+      </div>
+      <div className="mt-4">
         {loading ? (
-          <div className="h-72 animate-pulse bg-neutral-50" />
+          <div className="h-72 w-full animate-pulse rounded-xl bg-neutral-100" />
         ) : chartData.length > 0 ? (
           <AreaChart
             data={chartData}
             index="date"
             categories={['Виторг']}
-            colors={['neutral']}
+            colors={['violet']}
             valueFormatter={compactMoney}
             customTooltip={ChartTooltip}
             yAxisWidth={64}
             showLegend={false}
             showAnimation
-            curveType="linear"
+            curveType="monotone"
             className="h-72"
             intervalType="preserveStartEnd"
           />
@@ -606,7 +776,7 @@ function ChartTooltip({ active, payload, label }: CustomTooltipProps) {
   const rowPayload = (row.payload ?? {}) as Record<string, unknown>;
   const orders = Number(rowPayload['Продажі'] ?? 0);
   return (
-    <div className="border border-neutral-900 bg-white px-3 py-2 shadow-md">
+    <div className="rounded-xl border border-neutral-200 bg-white px-3 py-2 shadow-lg">
       <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-500">
         {label}
       </div>
@@ -622,175 +792,63 @@ function ChartTooltip({ active, payload, label }: CustomTooltipProps) {
   );
 }
 
-/* ─────────────────── Top products ─────────────────── */
-
-function TopProductsSection({
-  products,
-  loading,
-  className,
-}: {
-  products: TopProductDto[];
-  loading: boolean;
-  className?: string;
-}) {
-  const max = products.length > 0 ? Math.max(...products.map((p) => p.revenue)) : 0;
-  return (
-    <section aria-label="Топ товари" className={`border border-neutral-200 bg-white ${className ?? ''}`}>
-      <header className="flex items-baseline justify-between border-b border-neutral-100 px-5 py-4 md:px-6">
-        <h2 className="text-base font-semibold tracking-tight text-neutral-900">Топ товари</h2>
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-500">
-          за виторгом
-        </span>
-      </header>
-
-      {loading ? (
-        <div className="space-y-2 p-5">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="h-8 w-full animate-pulse bg-neutral-100" />
-          ))}
-        </div>
-      ) : products.length === 0 ? (
-        <div className="flex h-32 items-center justify-center text-sm text-neutral-500">
-          Ще нічого не продано
-        </div>
-      ) : (
-        <>
-          {/* Desktop table */}
-          <table className="hidden w-full md:table">
-            <thead>
-              <tr className="border-b border-neutral-100 text-left font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-500">
-                <th className="w-10 py-2.5 pl-5 font-medium">#</th>
-                <th className="py-2.5 pr-3 font-medium">Товар</th>
-                <th className="py-2.5 pr-3 font-medium">Код</th>
-                <th className="py-2.5 pr-3 text-right font-medium">К-сть</th>
-                <th className="py-2.5 pr-3 font-medium">Частка</th>
-                <th className="py-2.5 pr-3 text-right font-medium">Виторг</th>
-                <th className="py-2.5 pr-3 text-right font-medium">Прибуток</th>
-                <th className="py-2.5 pr-5 text-right font-medium">Маржа</th>
-              </tr>
-            </thead>
-            <tbody className="text-sm">
-              {products.map((p, i) => {
-                const share = max > 0 ? (p.revenue / max) * 100 : 0;
-                return (
-                  <tr
-                    key={p.goodId}
-                    className="border-b border-neutral-50 transition-colors hover:bg-neutral-50/60"
-                  >
-                    <td className="py-2.5 pl-5 font-mono text-[11px] tabular-nums text-neutral-400">
-                      {String(i + 1).padStart(2, '0')}
-                    </td>
-                    <td className="py-2.5 pr-3 font-medium text-neutral-900">
-                      {p.name ?? `Товар #${p.goodId}`}
-                    </td>
-                    <td className="py-2.5 pr-3 font-mono text-[11px] text-neutral-500">
-                      {p.code ?? '—'}
-                    </td>
-                    <td className="py-2.5 pr-3 text-right font-mono text-[12px] tabular-nums text-neutral-700">
-                      {fmt.num(p.qtty, 2)}
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      <div className="h-[3px] w-20 overflow-hidden bg-neutral-100 md:w-24">
-                        <div
-                          className="h-full bg-neutral-900"
-                          style={{ width: `${share}%` }}
-                        />
-                      </div>
-                    </td>
-                    <td className="py-2.5 pr-3 text-right font-mono font-semibold tabular-nums text-neutral-900">
-                      {fmt.money(p.revenue)}
-                    </td>
-                    <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-emerald-700">
-                      +{fmt.money(p.grossProfit)}
-                    </td>
-                    <td className="py-2.5 pr-5 text-right font-mono text-[12px] tabular-nums text-neutral-500">
-                      {p.marginPct !== null ? `${p.marginPct.toFixed(1)}%` : '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          {/* Mobile list */}
-          <ul className="divide-y divide-neutral-100 md:hidden">
-            {products.map((p, i) => {
-              const share = max > 0 ? (p.revenue / max) * 100 : 0;
-              return (
-                <li key={p.goodId} className="px-5 py-3">
-                  <div className="flex items-baseline gap-3">
-                    <span className="w-5 font-mono text-[11px] tabular-nums text-neutral-400">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium text-neutral-900">
-                        {p.name ?? `Товар #${p.goodId}`}
-                      </div>
-                      <div className="truncate font-mono text-[11px] text-neutral-500">
-                        {p.code ?? '—'} · {fmt.num(p.qtty, 2)} шт.
-                        {p.marginPct !== null && ` · ${p.marginPct.toFixed(1)}%`}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-mono text-sm font-semibold tabular-nums text-neutral-900">
-                        {fmt.money(p.revenue)}
-                      </div>
-                      <div className="font-mono text-[11px] tabular-nums text-emerald-700">
-                        +{fmt.money(p.grossProfit)}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="ml-8 mt-2 h-[3px] w-[calc(100%-2rem)] overflow-hidden bg-neutral-100">
-                    <div className="h-full bg-neutral-900" style={{ width: `${share}%` }} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-    </section>
-  );
-}
-
 /* ─────────────────── Top customers ─────────────────── */
 
-function TopCustomersSection({
+const AVATAR_GRADIENTS = [
+  'linear-gradient(135deg, #8B5CF6, #6366F1)',
+  'linear-gradient(135deg, #F97316, #E11D48)',
+  'linear-gradient(135deg, #10B981, #0D9488)',
+  'linear-gradient(135deg, #F59E0B, #DC2626)',
+  'linear-gradient(135deg, #06B6D4, #2563EB)',
+  'linear-gradient(135deg, #EC4899, #7C3AED)',
+  'linear-gradient(135deg, #14B8A6, #6366F1)',
+  'linear-gradient(135deg, #EAB308, #10B981)',
+  'linear-gradient(135deg, #6366F1, #EC4899)',
+  'linear-gradient(135deg, #0EA5E9, #22C55E)',
+];
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return (parts[0] ?? '').slice(0, 2).toUpperCase();
+  return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase();
+}
+
+function TopCustomersCard({
   customers,
   loading,
   onOpenAll,
-  className,
 }: {
   customers: TopCustomerDto[];
   loading: boolean;
   onOpenAll: () => void;
-  className?: string;
 }) {
-  const max = customers.length > 0 ? Math.max(...customers.map((c) => c.revenue)) : 0;
   return (
     <section
       aria-label="Топ клієнти"
-      className={`border border-neutral-200 bg-white ${className ?? ''}`}
+      className="overflow-hidden rounded-[24px] border border-neutral-200 bg-white shadow-sm"
     >
-      <header className="flex items-baseline justify-between border-b border-neutral-100 px-5 py-4 md:px-6">
+      <div className="flex items-baseline justify-between p-5 md:p-6">
         <div>
-          <h2 className="text-base font-semibold tracking-tight text-neutral-900">Топ клієнти</h2>
-          <p className="mt-0.5 font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-500">
-            топ-10 за виторгом
-          </p>
+          <h2 className="text-base font-semibold text-neutral-900">
+            Топ клієнти
+          </h2>
+          <div className="mt-0.5 font-mono text-[11px] uppercase tracking-widest text-neutral-500">
+            за виторгом
+          </div>
         </div>
         <button
           type="button"
           onClick={onOpenAll}
-          className="font-mono text-[11px] font-medium uppercase tracking-wider text-neutral-900 hover:underline"
+          className="font-mono text-[11px] font-medium uppercase tracking-wider text-purple-700 hover:text-purple-900"
         >
-          Розбивка →
+          Всі клієнти →
         </button>
-      </header>
+      </div>
       {loading ? (
-        <div className="space-y-2 p-5">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="h-8 w-full animate-pulse bg-neutral-100" />
+        <div className="space-y-2 px-5 pb-5 md:px-6 md:pb-6">
+          {[...Array(5)].map((_, i) => (
+            <div key={i} className="h-12 w-full animate-pulse rounded-xl bg-neutral-100" />
           ))}
         </div>
       ) : customers.length === 0 ? (
@@ -798,45 +856,129 @@ function TopCustomersSection({
           Ще нічого не продано
         </div>
       ) : (
-        <>
-          <ul className="divide-y divide-neutral-100">
-            {customers.slice(0, 10).map((c, i) => {
-              const share = max > 0 ? (c.revenue / max) * 100 : 0;
-              return (
-                <li key={c.partnerId} className="px-5 py-3 md:px-6">
-                  <div className="flex items-baseline gap-3">
-                    <span className="w-5 shrink-0 font-mono text-[11px] tabular-nums text-neutral-400">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium text-neutral-900">
-                        {c.displayName}
-                      </div>
-                      <div className="mt-0.5 truncate font-mono text-[11px] text-neutral-500">
-                        {fmt.num(c.ordersCount)} прод. · +{fmt.money(c.grossProfit)}
-                        {c.marginPct !== null && ` · ${c.marginPct.toFixed(0)}%`}
-                      </div>
-                    </div>
-                    <div className="shrink-0 font-mono text-sm font-semibold tabular-nums text-neutral-900">
-                      {fmt.money(c.revenue)}
-                    </div>
+        <ul className="divide-y divide-neutral-100">
+          {customers.slice(0, 10).map((c, i) => {
+            const delta = fmt.delta(c.revenue, null); // no prev period yet on this DTO — skip
+            void delta;
+            return (
+              <li
+                key={c.partnerId}
+                className="flex items-center gap-4 p-4 transition-colors hover:bg-neutral-50 md:px-6"
+              >
+                <div
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+                  style={{ background: AVATAR_GRADIENTS[i % AVATAR_GRADIENTS.length] }}
+                >
+                  {initials(c.displayName)}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium text-neutral-900">
+                    {c.displayName}
                   </div>
-                  <div className="ml-8 mt-1.5 h-[2px] w-[calc(100%-2rem)] overflow-hidden bg-neutral-100">
-                    <div className="h-full bg-neutral-900" style={{ width: `${share}%` }} />
+                  <div className="mt-0.5 truncate font-mono text-[11px] text-neutral-500">
+                    {fmt.num(c.ordersCount)} прод. · +{fmt.money(c.grossProfit)}
+                    {c.marginPct !== null && (
+                      <> · {c.marginPct.toFixed(0)}%</>
+                    )}
                   </div>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="border-t border-neutral-100 px-5 py-3 text-right md:px-6">
-            <Link
-              to="/customers"
-              className="font-mono text-[11px] font-medium uppercase tracking-wider text-neutral-500 hover:text-neutral-900"
-            >
-              Усі клієнти →
-            </Link>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="font-mono text-sm font-bold tabular-nums text-neutral-900">
+                    {fmt.money(c.revenue)}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!loading && customers.length > 0 && (
+        <div className="border-t border-neutral-100 p-4 text-right md:px-6">
+          <Link
+            to="/customers"
+            className="font-mono text-[11px] font-medium uppercase tracking-wider text-neutral-500 hover:text-neutral-900"
+          >
+            Усі клієнти →
+          </Link>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ─────────────────── Top products ─────────────────── */
+
+function TopProductsCard({
+  products,
+  loading,
+}: {
+  products: TopProductDto[];
+  loading: boolean;
+}) {
+  const max = products.length > 0 ? Math.max(...products.map((p) => p.revenue)) : 0;
+  return (
+    <section
+      aria-label="Топ товари"
+      className="overflow-hidden rounded-[24px] border border-neutral-200 bg-white shadow-sm"
+    >
+      <div className="flex items-baseline justify-between p-5 md:p-6">
+        <div>
+          <h2 className="text-base font-semibold text-neutral-900">
+            Топ товари
+          </h2>
+          <div className="mt-0.5 font-mono text-[11px] uppercase tracking-widest text-neutral-500">
+            що беруть найкраще
           </div>
-        </>
+        </div>
+      </div>
+      {loading ? (
+        <div className="space-y-3 px-5 pb-5 md:px-6 md:pb-6">
+          {[...Array(5)].map((_, i) => (
+            <div key={i} className="h-12 w-full animate-pulse rounded-xl bg-neutral-100" />
+          ))}
+        </div>
+      ) : products.length === 0 ? (
+        <div className="flex h-32 items-center justify-center text-sm text-neutral-500">
+          Ще нічого не продано
+        </div>
+      ) : (
+        <ul className="space-y-4 px-5 pb-5 md:px-6 md:pb-6">
+          {products.slice(0, 10).map((p) => {
+            const share = max > 0 ? (p.revenue / max) * 100 : 0;
+            return (
+              <li key={p.goodId}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium text-neutral-900">
+                      {p.name ?? `Товар #${p.goodId}`}
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-neutral-500">
+                      {p.code ?? '—'} · {fmt.num(p.qtty, 2)} шт.
+                      {p.marginPct !== null && ` · маржа ${p.marginPct.toFixed(1)}%`}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="font-mono text-sm font-bold tabular-nums text-neutral-900">
+                      {fmt.money(p.revenue)}
+                    </div>
+                    <div className="font-mono text-[11px] tabular-nums text-emerald-700">
+                      +{fmt.money(p.grossProfit)}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-100">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${share}%`,
+                      background: 'linear-gradient(90deg, #8B5CF6, #6366F1)',
+                    }}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );
@@ -872,4 +1014,10 @@ function compactMoney(v: number): string {
   if (abs >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
   if (abs >= 1_000) return `${Math.round(v / 1000)}k`;
   return `${Math.round(v)}`;
+}
+
+function avg(points: RevenueTimelinePoint[]): number {
+  if (points.length === 0) return 0;
+  const sum = points.reduce((acc, p) => acc + p.revenue, 0);
+  return sum / points.length;
 }
