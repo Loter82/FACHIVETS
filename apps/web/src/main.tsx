@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
 import App from './App';
 import { queryClient } from './app/query-client';
 import './index.css';

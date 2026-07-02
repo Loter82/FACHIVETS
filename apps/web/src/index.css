@@ -13,11 +13,11 @@
     height: 100%;
   }
 
-  /* Inter for UI, Fraunces (serif) for editorial titles, JetBrains Mono for numeric details */
-  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
-
-  * {
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  body {
+    font-family: 'Geist Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-feature-settings: 'ss01', 'ss03', 'cv11';
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   /* Smooth transitions for interactive elements */
