@@ -78,8 +78,17 @@ export function DashboardPage() {
   const triggerMut = useMutation({
     mutationFn: () => syncApi.trigger(),
     onSuccess: () => {
-      // Одразу оновити чіп — щоб з'явився активний job.
+      // Одразу оновити чіп — щоб з'явився активний job. Робимо кілька
+      // інвалідацій з невеликою затримкою, бо runFullSync у фоні створює
+      // перший SyncJob-рядок не миттєво, і одна лише миттєва інвалідація
+      // може «промазати».
       queryClient.invalidateQueries({ queryKey: ['sync-last'] });
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['sync-last'] });
+      }, 500);
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ['sync-last'] });
+      }, 2000);
     },
   });
 

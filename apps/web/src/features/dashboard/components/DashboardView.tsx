@@ -1113,23 +1113,27 @@ function SyncChip({
   const ageMin = lastSuccessAt
     ? Math.floor((Date.now() - new Date(lastSuccessAt).getTime()) / 60_000)
     : Infinity;
-  const dotClass = running
-    ? 'bg-purple-500 animate-pulse'
-    : ageMin < 30
-      ? 'bg-emerald-500'
-      : ageMin < 24 * 60
-        ? 'bg-amber-500'
-        : 'bg-rose-500';
+  const dotClass =
+    triggering || running
+      ? 'bg-purple-500 animate-pulse'
+      : ageMin < 30
+        ? 'bg-emerald-500'
+        : ageMin < 24 * 60
+          ? 'bg-amber-500'
+          : 'bg-rose-500';
 
-  const label = running
-    ? running.type === 'FULL_SYNC'
-      ? 'Оновлюємо…'
-      : running.entity
-        ? `Оновлюємо ${running.entity.toLowerCase()}…`
-        : 'Синхронізація…'
-    : lastSuccessAt
-      ? `Оновлено ${relativeTimeShort(lastSuccessAt)}`
-      : 'Ще не синхронізовано';
+  const label =
+    triggering && !running
+      ? 'Стартуємо…'
+      : running
+        ? running.type === 'FULL_SYNC'
+          ? 'Оновлюємо…'
+          : running.entity
+            ? `Оновлюємо ${running.entity.toLowerCase()}…`
+            : 'Синхронізація…'
+        : lastSuccessAt
+          ? `Оновлено ${relativeTimeShort(lastSuccessAt)}`
+          : 'Ще не синхронізовано';
 
   const disabled = !canTrigger || triggering || !!running;
   const buttonTitle = !canTrigger

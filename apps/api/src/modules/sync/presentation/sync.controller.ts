@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Logger,
   Param,
   Post,
   Query,
@@ -25,6 +26,8 @@ import { RunEntitySyncDto } from './dto/sync.dto';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('sync')
 export class SyncController {
+  private readonly logger = new Logger(SyncController.name);
+
   constructor(
     private readonly sync: UniproSyncService,
     private readonly scheduler: SyncSchedulerService,
@@ -43,16 +46,27 @@ export class SyncController {
   }
 
   /**
-   * Поставити повний синк у BullMQ-чергу для дефолтного джерела тенанта.
-   * Повертається одразу з jobId, без чекання на завершення.
+   * Стартувати повний синк по дефолтному джерелу тенанта.
+   * Обробка йде у фоновій promise-таску прямо в цьому Node-процесі —
+   * не залежимо від BullMQ/Redis. Клієнт побачить прогрес через
+   * GET /sync/last-sync (runFullSync створює SyncJob-рядки для кожної
+   * сутності по черзі).
    */
   @Roles('OWNER', 'ADMIN')
   @HttpCode(202)
   @Post('trigger')
   async trigger(@CurrentUser() user: JwtPayload) {
     const sourceId = await this.resolver.resolve(user.tenantId);
-    const jobId = await this.scheduler.triggerNow(user.tenantId, sourceId);
-    return { jobId, sourceId };
+    // Fire-and-forget: не блокуємо HTTP-відповідь.
+    void this.sync.runFullSync(user.tenantId, sourceId).catch((err) => {
+      // Помилки конкретних entity-jobs логуються всередині runEntitySync;
+      // тут — тільки на випадок неочікуваного падіння всього ланцюга.
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `Background full-sync failed for tenant=${user.tenantId} source=${sourceId}: ${msg}`,
+      );
+    });
+    return { sourceId };
   }
 
   /** Зведений статус по сутностях + лічильники mirror-таблиць. */

@@ -76,6 +76,5 @@ export interface DashboardSyncSummary {
 }
 
 export interface TriggerSyncResponse {
-  jobId: string;
   sourceId: string;
 }
