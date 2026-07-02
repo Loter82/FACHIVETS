@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UniBoost · 01 · Neo-bank</title>
+    <title>UniBoost · 01 · Neo-bank light</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,203 +15,215 @@
       html, body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
       .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-feature-settings: 'tnum' 1, 'ss01' 1; }
       body {
-        background: #0A0B10;
-        color: white;
+        background: #F5F6F8;
+        color: #0F172A;
+        min-height: 100vh;
       }
-      .glow-purple {
-        background: radial-gradient(ellipse at top left, rgba(168,85,247,0.4) 0%, transparent 60%),
-                    radial-gradient(ellipse at bottom right, rgba(59,130,246,0.25) 0%, transparent 60%),
-                    linear-gradient(135deg, #1a0f2e 0%, #0a0b10 100%);
+      .hero-card {
+        background:
+          radial-gradient(ellipse at 30% 20%, rgba(196, 181, 253, 0.9) 0%, transparent 55%),
+          radial-gradient(ellipse at 85% 80%, rgba(147, 197, 253, 0.8) 0%, transparent 55%),
+          linear-gradient(135deg, #6366F1 0%, #8B5CF6 60%, #A855F7 100%);
       }
-      .glow-green {
-        background: radial-gradient(ellipse at 30% 20%, rgba(16,185,129,0.35) 0%, transparent 55%),
-                    linear-gradient(135deg, #0a1810 0%, #0a0b10 100%);
-      }
-      .card-dark {
-        background: linear-gradient(135deg, #16181f 0%, #0e1015 100%);
-        border: 1px solid rgba(255,255,255,0.06);
+      .card-white {
+        background: white;
+        border: 1px solid rgba(15, 23, 42, 0.06);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
       }
       .bar {
-        background: linear-gradient(180deg, #a855f7 0%, #4f46e5 100%);
-        border-radius: 3px 3px 0 0;
+        background: linear-gradient(180deg, #A78BFA 0%, #7C3AED 100%);
+        border-radius: 4px 4px 0 0;
+      }
+      .bar-today {
+        background: linear-gradient(180deg, #22C55E 0%, #16A34A 100%);
+        border-radius: 4px 4px 0 0;
       }
     </style>
   </head>
-  <body class="min-h-screen pb-24">
+  <body class="pb-24">
     <div class="mx-auto max-w-5xl px-5 pt-6 md:px-8 md:pt-10">
       <!-- Top nav -->
       <div class="mb-6 flex items-center justify-between">
         <a
           href="./index.html"
-          class="mono text-[11px] uppercase tracking-[0.16em] text-white/50 hover:text-white"
+          class="mono text-[11px] uppercase tracking-[0.16em] text-neutral-500 hover:text-neutral-900"
         >
           ← до скетчів
         </a>
-        <div class="mono text-[11px] uppercase tracking-[0.16em] text-white/40">
+        <div class="mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">
           01 · Neo-bank
         </div>
       </div>
 
       <!-- Greeting -->
       <div class="mb-4">
-        <div class="text-[13px] text-white/50">Доброго дня, Олеже</div>
-        <div class="mt-0.5 text-lg font-semibold">Магазин «Смачно та Просто»</div>
+        <div class="text-[13px] text-neutral-500">Доброго дня, Олеже</div>
+        <div class="mt-0.5 text-lg font-semibold text-neutral-900">Магазин «Смачно та Просто»</div>
       </div>
 
       <!-- Hero balance card -->
-      <div class="glow-purple relative overflow-hidden rounded-[28px] p-6 md:p-8">
-        <div class="mono text-[11px] uppercase tracking-[0.2em] text-purple-200/70">
-          виторг · сьогодні
-        </div>
-        <div class="mt-3 flex items-baseline gap-3">
-          <div class="mono text-5xl font-bold tracking-tight md:text-6xl">
-            ₴ 24 500
-          </div>
-          <div class="mono flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-1 text-xs font-medium text-emerald-300">
-            <span>▲</span> 12.4%
-          </div>
-        </div>
-        <div class="mt-2 text-[13px] text-white/60">
-          Вчора о цій порі — ₴ 21 780. Порівняно з минулим тижнем — на 8.2%
-          більше.
-        </div>
+      <div class="hero-card relative overflow-hidden rounded-[28px] p-6 text-white md:p-8">
+        <!-- Decorative circle -->
+        <div class="pointer-events-none absolute -right-16 -top-10 h-52 w-52 rounded-full bg-white/10 blur-md"></div>
+        <div class="pointer-events-none absolute -bottom-16 -left-10 h-40 w-40 rounded-full bg-fuchsia-400/30 blur-md"></div>
 
-        <!-- Mini bar chart -->
-        <div class="mt-8">
-          <div class="mono mb-2 flex items-center justify-between text-[10px] uppercase tracking-widest text-white/40">
-            <span>останні 7 днів</span>
-            <span class="text-emerald-300">↑ середнє ₴21 300</span>
+        <div class="relative">
+          <div class="mono text-[11px] uppercase tracking-[0.2em] text-white/80">
+            виторг · сьогодні
           </div>
-          <div class="flex h-24 items-end justify-between gap-1.5">
-            <div class="bar flex-1" style="height:45%"></div>
-            <div class="bar flex-1" style="height:60%"></div>
-            <div class="bar flex-1" style="height:52%"></div>
-            <div class="bar flex-1" style="height:70%"></div>
-            <div class="bar flex-1" style="height:58%"></div>
-            <div class="bar flex-1" style="height:75%"></div>
-            <div class="bar flex-1 opacity-100" style="height:88%; background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%);"></div>
+          <div class="mt-3 flex items-baseline gap-3">
+            <div class="mono text-5xl font-bold tracking-tight md:text-6xl">
+              ₴ 24 500
+            </div>
+            <div class="mono flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 text-xs font-medium backdrop-blur-sm">
+              <span>▲</span> 12.4%
+            </div>
           </div>
-          <div class="mono mt-2 flex justify-between text-[10px] text-white/40">
-            <span>пн</span><span>вт</span><span>ср</span><span>чт</span>
-            <span>пт</span><span>сб</span><span class="text-emerald-300">сьог</span>
+          <div class="mt-2 text-[13px] text-white/80">
+            Вчора о цій порі — ₴ 21 780. Порівняно з минулим тижнем — на 8.2%
+            більше.
+          </div>
+
+          <!-- Mini bar chart -->
+          <div class="mt-8">
+            <div class="mono mb-2 flex items-center justify-between text-[10px] uppercase tracking-widest text-white/60">
+              <span>останні 7 днів</span>
+              <span class="text-emerald-200">↑ середнє ₴21 300</span>
+            </div>
+            <div class="flex h-24 items-end justify-between gap-1.5">
+              <div class="bar flex-1" style="height:45%; background: linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.35));"></div>
+              <div class="bar flex-1" style="height:60%; background: linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.35));"></div>
+              <div class="bar flex-1" style="height:52%; background: linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.35));"></div>
+              <div class="bar flex-1" style="height:70%; background: linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.35));"></div>
+              <div class="bar flex-1" style="height:58%; background: linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.35));"></div>
+              <div class="bar flex-1" style="height:75%; background: linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.35));"></div>
+              <div class="bar flex-1" style="height:88%; background: linear-gradient(180deg, #ffffff 0%, #f0abfc 100%);"></div>
+            </div>
+            <div class="mono mt-2 flex justify-between text-[10px] text-white/60">
+              <span>пн</span><span>вт</span><span>ср</span><span>чт</span>
+              <span>пт</span><span>сб</span><span class="font-semibold text-white">сьог</span>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Row: profit + orders -->
+      <!-- Row: profit (colored) + orders (white) -->
       <div class="mt-4 grid grid-cols-2 gap-4">
-        <div class="glow-green rounded-[24px] p-5">
-          <div class="mono text-[10px] uppercase tracking-[0.18em] text-emerald-200/70">
-            прибуток
+        <div class="relative overflow-hidden rounded-[24px] p-5 text-white" style="background: linear-gradient(135deg, #10B981 0%, #059669 100%);">
+          <div class="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-white/15 blur-md"></div>
+          <div class="relative">
+            <div class="mono text-[10px] uppercase tracking-[0.18em] text-white/80">
+              прибуток
+            </div>
+            <div class="mono mt-2 text-3xl font-bold tracking-tight">₴ 5 890</div>
+            <div class="mt-1 text-[12px] text-emerald-50">маржа 24.0% · ↑ 1.4pp</div>
           </div>
-          <div class="mono mt-2 text-3xl font-bold tracking-tight">₴ 5 890</div>
-          <div class="mt-1 text-[12px] text-emerald-300">маржа 24.0%</div>
         </div>
-        <div class="card-dark rounded-[24px] p-5">
-          <div class="mono text-[10px] uppercase tracking-[0.18em] text-white/40">
+        <div class="card-white rounded-[24px] p-5">
+          <div class="mono text-[10px] uppercase tracking-[0.18em] text-neutral-500">
             продажі
           </div>
-          <div class="mono mt-2 text-3xl font-bold tracking-tight">47</div>
-          <div class="mt-1 text-[12px] text-white/50">сер. чек ₴521</div>
+          <div class="mono mt-2 text-3xl font-bold tracking-tight text-neutral-900">47</div>
+          <div class="mt-1 text-[12px] text-neutral-500">сер. чек ₴521 · ↑ 3.8%</div>
         </div>
       </div>
 
-      <!-- Row: customers + returns -->
+      <!-- Row: customers + items + returns -->
       <div class="mt-4 grid grid-cols-3 gap-4">
-        <button class="card-dark rounded-[24px] p-5 text-left transition-all hover:border-white/20 hover:bg-white/[0.04]">
-          <div class="mono flex items-center justify-between text-[10px] uppercase tracking-[0.18em] text-white/40">
+        <button class="card-white group rounded-[24px] p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-md">
+          <div class="mono flex items-center justify-between text-[10px] uppercase tracking-[0.18em] text-neutral-500">
             <span>клієнти</span>
-            <span>↗</span>
+            <span class="text-purple-500 group-hover:text-purple-700">↗</span>
           </div>
-          <div class="mono mt-2 text-2xl font-bold tracking-tight">32</div>
-          <div class="mt-1 text-[11px] text-white/50">з них 8 нових</div>
+          <div class="mono mt-2 text-2xl font-bold tracking-tight text-neutral-900">32</div>
+          <div class="mt-1 text-[11px] text-emerald-700">+8 нових</div>
         </button>
-        <div class="card-dark rounded-[24px] p-5">
-          <div class="mono text-[10px] uppercase tracking-[0.18em] text-white/40">
+        <div class="card-white rounded-[24px] p-5">
+          <div class="mono text-[10px] uppercase tracking-[0.18em] text-neutral-500">
             одиниць
           </div>
-          <div class="mono mt-2 text-2xl font-bold tracking-tight">94</div>
-          <div class="mt-1 text-[11px] text-white/50">товарів продано</div>
+          <div class="mono mt-2 text-2xl font-bold tracking-tight text-neutral-900">94</div>
+          <div class="mt-1 text-[11px] text-neutral-500">товарів продано</div>
         </div>
-        <div class="card-dark rounded-[24px] p-5">
-          <div class="mono text-[10px] uppercase tracking-[0.18em] text-white/40">
+        <div class="card-white rounded-[24px] p-5">
+          <div class="mono text-[10px] uppercase tracking-[0.18em] text-neutral-500">
             повернень
           </div>
-          <div class="mono mt-2 text-2xl font-bold tracking-tight text-rose-300">
+          <div class="mono mt-2 text-2xl font-bold tracking-tight text-rose-600">
             ₴240
           </div>
-          <div class="mt-1 text-[11px] text-white/50">1% від виторгу</div>
+          <div class="mt-1 text-[11px] text-neutral-500">1% від виторгу</div>
         </div>
       </div>
 
       <!-- Top customers card -->
-      <div class="card-dark mt-4 overflow-hidden rounded-[24px]">
+      <div class="card-white mt-4 overflow-hidden rounded-[24px]">
         <div class="flex items-baseline justify-between p-5 md:p-6">
           <div>
-            <div class="text-base font-semibold">Топ клієнти сьогодні</div>
-            <div class="mono text-[11px] uppercase tracking-widest text-white/40">
+            <div class="text-base font-semibold text-neutral-900">Топ клієнти сьогодні</div>
+            <div class="mono text-[11px] uppercase tracking-widest text-neutral-500">
               за виторгом
             </div>
           </div>
-          <a href="#" class="mono text-[11px] uppercase tracking-wider text-purple-300 hover:text-purple-200">
+          <a href="#" class="mono text-[11px] font-medium uppercase tracking-wider text-purple-700 hover:text-purple-900">
             Всі клієнти →
           </a>
         </div>
-        <div class="divide-y divide-white/[0.04]">
+        <div class="divide-y divide-neutral-100">
           <div class="flex items-center gap-4 p-5">
-            <div class="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 text-sm font-bold">
+            <div class="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-white" style="background: linear-gradient(135deg, #8B5CF6, #6366F1);">
               МК
             </div>
             <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-medium">Марія Коваленко</div>
-              <div class="mono text-[11px] text-white/50">
+              <div class="truncate text-sm font-medium text-neutral-900">Марія Коваленко</div>
+              <div class="mono text-[11px] text-neutral-500">
                 4 покупки · +₴1 200 прибутку · 26%
               </div>
             </div>
             <div class="mono text-right">
-              <div class="text-sm font-bold">₴ 4 200</div>
-              <div class="text-[10px] text-emerald-300">▲ 18%</div>
+              <div class="text-sm font-bold text-neutral-900">₴ 4 200</div>
+              <div class="text-[10px] text-emerald-700">▲ 18%</div>
             </div>
           </div>
           <div class="flex items-center gap-4 p-5">
-            <div class="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-orange-400 to-rose-500 text-sm font-bold">
+            <div class="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-white" style="background: linear-gradient(135deg, #F97316, #E11D48);">
               ІС
             </div>
             <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-medium">Ігор Сидоренко</div>
-              <div class="mono text-[11px] text-white/50">
+              <div class="truncate text-sm font-medium text-neutral-900">Ігор Сидоренко</div>
+              <div class="mono text-[11px] text-neutral-500">
                 2 покупки · +₴680 прибутку · 22%
               </div>
             </div>
             <div class="mono text-right">
-              <div class="text-sm font-bold">₴ 3 050</div>
-              <div class="text-[10px] text-white/40">— 0%</div>
+              <div class="text-sm font-bold text-neutral-900">₴ 3 050</div>
+              <div class="text-[10px] text-neutral-400">— 0%</div>
             </div>
           </div>
           <div class="flex items-center gap-4 p-5">
-            <div class="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-sm font-bold">
+            <div class="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-white" style="background: linear-gradient(135deg, #10B981, #0D9488);">
               ОП
             </div>
             <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-medium">Оксана Пасічник</div>
-              <div class="mono text-[11px] text-white/50">
+              <div class="truncate text-sm font-medium text-neutral-900">Оксана Пасічник</div>
+              <div class="mono text-[11px] text-neutral-500">
                 1 покупка · +₴420 прибутку · 28%
               </div>
             </div>
             <div class="mono text-right">
-              <div class="text-sm font-bold">₴ 1 500</div>
-              <div class="text-[10px] text-rose-300">▼ 4%</div>
+              <div class="text-sm font-bold text-neutral-900">₴ 1 500</div>
+              <div class="text-[10px] text-rose-600">▼ 4%</div>
             </div>
           </div>
         </div>
       </div>
 
       <!-- Top products -->
-      <div class="card-dark mt-4 overflow-hidden rounded-[24px]">
+      <div class="card-white mt-4 overflow-hidden rounded-[24px]">
         <div class="flex items-baseline justify-between p-5 md:p-6">
           <div>
-            <div class="text-base font-semibold">Топ товари</div>
-            <div class="mono text-[11px] uppercase tracking-widest text-white/40">
+            <div class="text-base font-semibold text-neutral-900">Топ товари</div>
+            <div class="mono text-[11px] uppercase tracking-widest text-neutral-500">
               що беруть найкраще
             </div>
           </div>
@@ -219,41 +231,41 @@
         <div class="space-y-4 p-5 md:px-6 md:pb-6">
           <div>
             <div class="flex items-baseline justify-between">
-              <div class="text-sm font-medium">Кава Illy Espresso 250 г</div>
-              <div class="mono text-sm font-bold">₴ 3 200</div>
+              <div class="text-sm font-medium text-neutral-900">Кава Illy Espresso 250 г</div>
+              <div class="mono text-sm font-bold text-neutral-900">₴ 3 200</div>
             </div>
-            <div class="mono mt-1 flex items-baseline justify-between text-[11px] text-white/50">
+            <div class="mono mt-1 flex items-baseline justify-between text-[11px] text-neutral-500">
               <span>18 шт · маржа 34%</span>
-              <span class="text-emerald-300">+₴ 1 088</span>
+              <span class="text-emerald-700">+₴ 1 088</span>
             </div>
-            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/5">
-              <div class="h-full rounded-full bg-gradient-to-r from-purple-500 to-indigo-500" style="width:100%"></div>
+            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-100">
+              <div class="h-full rounded-full" style="width:100%; background: linear-gradient(90deg, #8B5CF6, #6366F1);"></div>
             </div>
           </div>
           <div>
             <div class="flex items-baseline justify-between">
-              <div class="text-sm font-medium">Молоко «Селянське» 2.5% 1 л</div>
-              <div class="mono text-sm font-bold">₴ 1 850</div>
+              <div class="text-sm font-medium text-neutral-900">Молоко «Селянське» 2.5% 1 л</div>
+              <div class="mono text-sm font-bold text-neutral-900">₴ 1 850</div>
             </div>
-            <div class="mono mt-1 flex items-baseline justify-between text-[11px] text-white/50">
+            <div class="mono mt-1 flex items-baseline justify-between text-[11px] text-neutral-500">
               <span>52 шт · маржа 12%</span>
-              <span class="text-emerald-300">+₴ 222</span>
+              <span class="text-emerald-700">+₴ 222</span>
             </div>
-            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/5">
-              <div class="h-full rounded-full bg-gradient-to-r from-purple-500 to-indigo-500" style="width:58%"></div>
+            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-100">
+              <div class="h-full rounded-full" style="width:58%; background: linear-gradient(90deg, #8B5CF6, #6366F1);"></div>
             </div>
           </div>
           <div>
             <div class="flex items-baseline justify-between">
-              <div class="text-sm font-medium">Хліб «Український» 500 г</div>
-              <div class="mono text-sm font-bold">₴ 980</div>
+              <div class="text-sm font-medium text-neutral-900">Хліб «Український» 500 г</div>
+              <div class="mono text-sm font-bold text-neutral-900">₴ 980</div>
             </div>
-            <div class="mono mt-1 flex items-baseline justify-between text-[11px] text-white/50">
+            <div class="mono mt-1 flex items-baseline justify-between text-[11px] text-neutral-500">
               <span>28 шт · маржа 18%</span>
-              <span class="text-emerald-300">+₴ 176</span>
+              <span class="text-emerald-700">+₴ 176</span>
             </div>
-            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/5">
-              <div class="h-full rounded-full bg-gradient-to-r from-purple-500 to-indigo-500" style="width:30%"></div>
+            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-100">
+              <div class="h-full rounded-full" style="width:30%; background: linear-gradient(90deg, #8B5CF6, #6366F1);"></div>
             </div>
           </div>
         </div>
