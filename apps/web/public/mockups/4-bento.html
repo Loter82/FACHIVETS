@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UniBoost · 04 · Bento widgets</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      html, body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+      .mono { font-family: 'JetBrains Mono', monospace; font-feature-settings: 'tnum' 1; }
+      body { background: #F2F1EE; color: #1c1917; min-height: 100vh; }
+      .widget {
+        border-radius: 24px;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px -12px rgba(0,0,0,0.15);
+        overflow: hidden;
+      }
+      /* Custom colors similar to iOS system colors */
+      .bg-mint { background: linear-gradient(135deg, #34D399 0%, #10B981 100%); }
+      .bg-sky-tile { background: linear-gradient(135deg, #60A5FA 0%, #2563EB 100%); }
+      .bg-amber-tile { background: linear-gradient(135deg, #FBBF24 0%, #F59E0B 100%); }
+      .bg-rose-tile { background: linear-gradient(135deg, #F472B6 0%, #EC4899 100%); }
+      .bg-indigo-tile { background: linear-gradient(135deg, #818CF8 0%, #4F46E5 100%); }
+      .bg-teal-tile { background: linear-gradient(135deg, #2DD4BF 0%, #0D9488 100%); }
+      .bg-black-tile { background: linear-gradient(135deg, #171717 0%, #000000 100%); }
+    </style>
+  </head>
+  <body class="pb-24">
+    <div class="mx-auto max-w-5xl px-4 pt-6 md:px-6 md:pt-10">
+      <div class="mb-6 flex items-center justify-between">
+        <a
+          href="./index.html"
+          class="mono text-[11px] uppercase tracking-[0.16em] text-neutral-600 hover:text-neutral-900"
+        >
+          ← до скетчів
+        </a>
+        <div class="mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">
+          04 · Bento widgets
+        </div>
+      </div>
+
+      <!-- Greeting -->
+      <div class="mb-5 flex items-baseline justify-between">
+        <div>
+          <div class="text-sm text-neutral-500">Магазин «Смачно та Просто»</div>
+          <h1 class="mt-0.5 text-3xl font-bold tracking-tight md:text-4xl">
+            Сьогодні
+          </h1>
+        </div>
+        <div class="text-right">
+          <div class="mono text-[11px] uppercase tracking-widest text-neutral-500">
+            18 липня
+          </div>
+          <div class="mono text-sm font-semibold">14:32</div>
+        </div>
+      </div>
+
+      <!-- Bento grid -->
+      <div class="grid auto-rows-[minmax(0,1fr)] grid-cols-2 gap-3 md:grid-cols-6 md:gap-4">
+        <!-- Revenue widget (large: 4x2 on desktop, 2x2 on mobile) -->
+        <div class="widget bg-mint text-white col-span-2 row-span-2 md:col-span-4 p-6 md:p-7 flex flex-col justify-between min-h-[220px]">
+          <div>
+            <div class="flex items-center justify-between">
+              <div class="mono text-[10px] uppercase tracking-[0.2em] text-white/80">
+                💰 виторг сьогодні
+              </div>
+              <span class="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold backdrop-blur-sm">
+                ↑ 12.4%
+              </span>
+            </div>
+            <div class="mt-4 text-5xl font-bold tracking-tight md:text-6xl">
+              ₴ 24 500
+            </div>
+            <div class="mt-2 text-sm text-white/85">
+              На ₴2 720 більше, ніж учора о цій порі
+            </div>
+          </div>
+          <!-- Sparkline -->
+          <svg viewBox="0 0 300 40" preserveAspectRatio="none" class="h-10 w-full">
+            <path d="M0 32 L45 26 L90 30 L135 20 L180 24 L225 14 L270 18 L300 6" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="300" cy="6" r="3.5" fill="white" />
+          </svg>
+        </div>
+
+        <!-- Customers widget (2x1) -->
+        <button class="widget bg-white p-5 text-left col-span-1 md:col-span-2 flex flex-col justify-between min-h-[105px]">
+          <div class="mono text-[10px] uppercase tracking-widest text-neutral-500">
+            👥 клієнти
+          </div>
+          <div>
+            <div class="text-3xl font-bold">32</div>
+            <div class="mono mt-0.5 text-[11px] text-emerald-700">
+              +8 нових ✨
+            </div>
+          </div>
+        </button>
+
+        <!-- Sales widget (2x1) -->
+        <div class="widget bg-amber-tile text-neutral-900 p-5 col-span-1 md:col-span-2 flex flex-col justify-between min-h-[105px]">
+          <div class="mono text-[10px] uppercase tracking-widest text-neutral-800/70">
+            🛒 продажі
+          </div>
+          <div>
+            <div class="text-3xl font-bold">47</div>
+            <div class="mono mt-0.5 text-[11px] text-neutral-800/70">
+              сер. чек ₴521
+            </div>
+          </div>
+        </div>
+
+        <!-- Profit widget (2x2, dark) -->
+        <div class="widget bg-black-tile text-white col-span-2 md:col-span-3 p-6 flex flex-col justify-between min-h-[180px]">
+          <div class="flex items-center justify-between">
+            <div class="mono text-[10px] uppercase tracking-widest text-white/60">
+              💵 прибуток
+            </div>
+            <span class="rounded-full bg-emerald-500/30 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
+              +18.6%
+            </span>
+          </div>
+          <div>
+            <div class="text-4xl font-bold md:text-5xl">₴ 5 890</div>
+            <div class="mt-2 flex items-center gap-2">
+              <span class="mono text-[11px] uppercase tracking-widest text-white/50">
+                маржа
+              </span>
+              <span class="mono text-lg font-semibold">24.0%</span>
+            </div>
+            <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div class="h-full rounded-full bg-emerald-400" style="width: 24%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Retail vs Wholesale widget (2x2, blue) -->
+        <div class="widget bg-sky-tile text-white col-span-2 md:col-span-3 p-6 flex flex-col justify-between min-h-[180px]">
+          <div class="mono text-[10px] uppercase tracking-widest text-white/80">
+            🧾 структура продажів
+          </div>
+          <div>
+            <div class="flex h-2 w-full overflow-hidden rounded-full bg-white/20">
+              <div class="h-full bg-white" style="width: 62%"></div>
+              <div class="h-full bg-white/60" style="width: 37%"></div>
+              <div class="h-full bg-rose-300" style="width: 1%"></div>
+            </div>
+            <div class="mt-3 space-y-1.5">
+              <div class="flex items-baseline justify-between">
+                <div class="flex items-center gap-2 text-[13px]">
+                  <span class="h-2 w-2 rounded-full bg-white"></span>
+                  Роздріб
+                </div>
+                <div class="mono text-sm font-semibold">₴15 190 · 62%</div>
+              </div>
+              <div class="flex items-baseline justify-between">
+                <div class="flex items-center gap-2 text-[13px]">
+                  <span class="h-2 w-2 rounded-full bg-white/60"></span>
+                  Опт
+                </div>
+                <div class="mono text-sm font-semibold">₴9 070 · 37%</div>
+              </div>
+              <div class="flex items-baseline justify-between">
+                <div class="flex items-center gap-2 text-[13px]">
+                  <span class="h-2 w-2 rounded-full bg-rose-300"></span>
+                  Повернення
+                </div>
+                <div class="mono text-sm font-semibold">−₴240 · 1%</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top customer widget -->
+        <button class="widget bg-rose-tile text-white col-span-2 md:col-span-2 p-5 text-left flex flex-col justify-between min-h-[130px]">
+          <div class="flex items-center justify-between">
+            <span class="mono text-[10px] uppercase tracking-widest text-white/80">
+              🏆 клієнт дня
+            </span>
+            <span class="text-white/70">→</span>
+          </div>
+          <div class="mt-3">
+            <div class="text-lg font-bold">Марія Коваленко</div>
+            <div class="mono mt-1 text-[11px] text-white/80">
+              4 покупки · ₴4 200
+            </div>
+          </div>
+        </button>
+
+        <!-- Top product widget -->
+        <div class="widget bg-indigo-tile text-white col-span-2 md:col-span-2 p-5 flex flex-col justify-between min-h-[130px]">
+          <div class="flex items-center justify-between">
+            <span class="mono text-[10px] uppercase tracking-widest text-white/80">
+              🔥 хіт дня
+            </span>
+            <span class="text-white/70">☕</span>
+          </div>
+          <div class="mt-3">
+            <div class="text-lg font-bold">Кава Illy 250 г</div>
+            <div class="mono mt-1 text-[11px] text-white/80">
+              18 шт · ₴3 200 · маржа 34%
+            </div>
+          </div>
+        </div>
+
+        <!-- Returns widget -->
+        <div class="widget bg-white col-span-2 md:col-span-2 p-5 flex flex-col justify-between min-h-[130px]">
+          <div class="mono text-[10px] uppercase tracking-widest text-neutral-500">
+            ↩️ повернення
+          </div>
+          <div>
+            <div class="text-3xl font-bold text-rose-600">₴240</div>
+            <div class="mono mt-1 text-[11px] text-neutral-500">
+              1% від виторгу · 1 повернення
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Second bento row: chart + rest -->
+      <div class="mt-4 grid auto-rows-[minmax(0,1fr)] grid-cols-2 gap-3 md:grid-cols-6 md:gap-4">
+        <!-- Chart widget large -->
+        <div class="widget bg-white col-span-2 md:col-span-4 p-6 min-h-[240px]">
+          <div class="mb-4 flex items-baseline justify-between">
+            <div>
+              <div class="mono text-[10px] uppercase tracking-widest text-neutral-500">
+                📈 тиждень · щоденно
+              </div>
+              <h2 class="mt-1 text-lg font-semibold">Динаміка виторгу</h2>
+            </div>
+            <span class="mono chip inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+              ↑ середнє ₴21 300
+            </span>
+          </div>
+          <div class="flex h-40 items-end justify-between gap-2">
+            <div class="flex flex-1 flex-col items-center gap-2">
+              <div class="w-full rounded-t-lg bg-gradient-to-b from-emerald-400 to-emerald-500" style="height: 45%"></div>
+              <span class="mono text-[10px] text-neutral-500">пн</span>
+            </div>
+            <div class="flex flex-1 flex-col items-center gap-2">
+              <div class="w-full rounded-t-lg bg-gradient-to-b from-emerald-400 to-emerald-500" style="height: 60%"></div>
+              <span class="mono text-[10px] text-neutral-500">вт</span>
+            </div>
+            <div class="flex flex-1 flex-col items-center gap-2">
+              <div class="w-full rounded-t-lg bg-gradient-to-b from-emerald-400 to-emerald-500" style="height: 52%"></div>
+              <span class="mono text-[10px] text-neutral-500">ср</span>
+            </div>
+            <div class="flex flex-1 flex-col items-center gap-2">
+              <div class="w-full rounded-t-lg bg-gradient-to-b from-emerald-400 to-emerald-500" style="height: 70%"></div>
+              <span class="mono text-[10px] text-neutral-500">чт</span>
+            </div>
+            <div class="flex flex-1 flex-col items-center gap-2">
+              <div class="w-full rounded-t-lg bg-gradient-to-b from-emerald-400 to-emerald-500" style="height: 58%"></div>
+              <span class="mono text-[10px] text-neutral-500">пт</span>
+            </div>
+            <div class="flex flex-1 flex-col items-center gap-2">
+              <div class="w-full rounded-t-lg bg-gradient-to-b from-emerald-400 to-emerald-500" style="height: 75%"></div>
+              <span class="mono text-[10px] text-neutral-500">сб</span>
+            </div>
+            <div class="flex flex-1 flex-col items-center gap-2">
+              <div class="w-full rounded-t-lg bg-gradient-to-b from-emerald-500 to-emerald-700" style="height: 88%"></div>
+              <span class="mono text-[10px] font-bold text-emerald-700">сьог</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Items sold widget -->
+        <div class="widget bg-teal-tile text-white col-span-1 md:col-span-2 p-5 flex flex-col justify-between min-h-[110px]">
+          <div class="mono text-[10px] uppercase tracking-widest text-white/80">
+            📦 одиниць
+          </div>
+          <div>
+            <div class="text-3xl font-bold">94</div>
+            <div class="mono mt-0.5 text-[11px] text-white/80">товарів продано</div>
+          </div>
+        </div>
+
+        <!-- Avg check widget -->
+        <div class="widget bg-white col-span-1 md:col-span-2 p-5 flex flex-col justify-between min-h-[110px]">
+          <div class="mono text-[10px] uppercase tracking-widest text-neutral-500">
+            🧾 середній чек
+          </div>
+          <div>
+            <div class="text-3xl font-bold">₴521</div>
+            <div class="mono mt-0.5 text-[11px] text-emerald-700">↑ 3.8%</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

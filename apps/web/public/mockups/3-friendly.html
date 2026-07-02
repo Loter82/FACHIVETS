@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UniBoost · 03 · Friendly</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      html, body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+      .mono { font-family: 'JetBrains Mono', monospace; font-feature-settings: 'tnum' 1; }
+      body { background: #FBF9F4; color: #1c1917; }
+      .tile { background: white; border: 1px solid rgba(0,0,0,0.05); box-shadow: 0 1px 0 rgba(0,0,0,0.02); }
+      .chip { display: inline-flex; align-items: center; padding: 3px 8px; font-size: 11px; font-weight: 500; border-radius: 999px; }
+    </style>
+  </head>
+  <body class="pb-24">
+    <div class="mx-auto max-w-5xl px-5 pt-6 md:px-8 md:pt-10">
+      <div class="mb-8 flex items-center justify-between">
+        <a
+          href="./index.html"
+          class="mono text-[11px] uppercase tracking-[0.16em] text-neutral-600 hover:text-neutral-900"
+        >
+          ← до скетчів
+        </a>
+        <div class="mono text-[11px] uppercase tracking-[0.16em] text-neutral-500">
+          03 · Friendly
+        </div>
+      </div>
+
+      <!-- Greeting -->
+      <div class="mb-6">
+        <div class="text-[15px] text-neutral-500">
+          <span class="mr-1">👋</span> Доброго дня, Олеже
+        </div>
+        <h1 class="mt-1 text-3xl font-bold tracking-tight md:text-4xl">
+          Сьогодні непогано.
+        </h1>
+        <p class="mt-2 text-base text-neutral-600">
+          47 продажів на <span class="mono font-medium text-neutral-900">₴24 500</span>.
+          Це на 12% краще, ніж учора о цій же порі.
+        </p>
+      </div>
+
+      <!-- Hero row: revenue big card + profit / customers side -->
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <!-- Revenue -->
+        <div class="tile relative overflow-hidden rounded-3xl p-6 md:col-span-2 md:p-8">
+          <div class="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-3xl bg-emerald-50"></div>
+          <div class="pointer-events-none absolute -bottom-8 right-8 h-16 w-16 rounded-2xl bg-amber-50"></div>
+          <div class="relative">
+            <div class="chip bg-emerald-50 text-emerald-700">
+              <span class="mr-1">📈</span> день у плюсі
+            </div>
+            <div class="mt-4 text-[13px] font-medium uppercase tracking-wider text-neutral-500">
+              Виторг сьогодні
+            </div>
+            <div class="mt-2 flex items-baseline gap-3">
+              <div class="text-5xl font-bold tracking-tight md:text-6xl">
+                ₴ 24 500
+              </div>
+              <div class="mono text-sm font-semibold text-emerald-700">
+                ↑ 12.4%
+              </div>
+            </div>
+            <div class="mt-4 flex items-center gap-4 text-sm text-neutral-600">
+              <div>
+                <span class="mono font-medium text-neutral-900">₴21 780</span>
+                <span class="text-neutral-500"> · було вчора</span>
+              </div>
+              <div class="hidden text-neutral-300 md:block">•</div>
+              <div>
+                <span class="mono font-medium text-neutral-900">₴21 300</span>
+                <span class="text-neutral-500"> · середнє за тиждень</span>
+              </div>
+            </div>
+            <!-- Inline sparkline -->
+            <div class="mt-6">
+              <svg viewBox="0 0 300 60" preserveAspectRatio="none" class="h-14 w-full">
+                <defs>
+                  <linearGradient id="grad1" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stop-color="#10b981" stop-opacity="0.25" />
+                    <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+                  </linearGradient>
+                </defs>
+                <path d="M0 40 L45 32 L90 38 L135 24 L180 30 L225 18 L270 22 L300 8" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M0 40 L45 32 L90 38 L135 24 L180 30 L225 18 L270 22 L300 8 L300 60 L0 60 Z" fill="url(#grad1)" />
+                <circle cx="300" cy="8" r="4" fill="#10b981" stroke="white" stroke-width="2" />
+              </svg>
+              <div class="mono mt-1 flex justify-between text-[10px] text-neutral-500">
+                <span>пн</span><span>вт</span><span>ср</span><span>чт</span>
+                <span>пт</span><span>сб</span><span class="font-semibold text-emerald-700">нд</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Profit + Margin -->
+        <div class="tile relative flex flex-col overflow-hidden rounded-3xl p-6">
+          <div class="pointer-events-none absolute -right-4 -top-4 h-20 w-20 rounded-2xl bg-blue-50"></div>
+          <div class="relative flex-1">
+            <div class="chip bg-blue-50 text-blue-700">
+              <span class="mr-1">💰</span> чистий прибуток
+            </div>
+            <div class="mt-4 text-[13px] font-medium uppercase tracking-wider text-neutral-500">
+              заробили
+            </div>
+            <div class="mt-2 text-4xl font-bold tracking-tight">₴ 5 890</div>
+            <div class="mt-3 rounded-2xl bg-neutral-50 p-3">
+              <div class="flex items-center justify-between">
+                <span class="mono text-[11px] uppercase tracking-widest text-neutral-500">
+                  маржа
+                </span>
+                <span class="mono text-sm font-bold">24.0%</span>
+              </div>
+              <div class="mt-2 h-2 overflow-hidden rounded-full bg-neutral-200">
+                <div class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-500" style="width: 24%"></div>
+              </div>
+              <div class="mono mt-1.5 text-[10px] text-neutral-500">
+                минулого разу 22.6%
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Second row: 3 quick metrics -->
+      <div class="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+        <button class="tile group rounded-3xl p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-md">
+          <div class="flex items-center justify-between">
+            <span class="text-2xl">🛒</span>
+            <span class="mono chip bg-neutral-100 text-neutral-600">↗</span>
+          </div>
+          <div class="mt-3 text-[11px] font-medium uppercase tracking-widest text-neutral-500">
+            Продажі
+          </div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span class="text-2xl font-bold">47</span>
+            <span class="mono text-[11px] font-medium text-emerald-700">↑8%</span>
+          </div>
+        </button>
+        <button class="tile group rounded-3xl p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-md">
+          <div class="flex items-center justify-between">
+            <span class="text-2xl">👥</span>
+            <span class="chip bg-purple-100 text-purple-700">↗</span>
+          </div>
+          <div class="mt-3 text-[11px] font-medium uppercase tracking-widest text-neutral-500">
+            Клієнти
+          </div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span class="text-2xl font-bold">32</span>
+            <span class="mono text-[11px] font-medium text-emerald-700">+8 нові</span>
+          </div>
+        </button>
+        <div class="tile rounded-3xl p-5">
+          <div class="flex items-center justify-between">
+            <span class="text-2xl">🧾</span>
+            <span class="mono chip bg-amber-100 text-amber-800">↑</span>
+          </div>
+          <div class="mt-3 text-[11px] font-medium uppercase tracking-widest text-neutral-500">
+            Сер. чек
+          </div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span class="text-2xl font-bold">₴521</span>
+            <span class="mono text-[11px] font-medium text-emerald-700">↑3.8%</span>
+          </div>
+        </div>
+        <div class="tile rounded-3xl p-5">
+          <div class="flex items-center justify-between">
+            <span class="text-2xl">↩️</span>
+            <span class="chip bg-neutral-100 text-neutral-500">= 0%</span>
+          </div>
+          <div class="mt-3 text-[11px] font-medium uppercase tracking-widest text-neutral-500">
+            Повернення
+          </div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span class="text-2xl font-bold text-rose-600">₴240</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section: retail vs wholesale -->
+      <div class="tile mt-4 rounded-3xl p-6 md:p-8">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 class="text-xl font-semibold tracking-tight">
+              Звідки прийшли гроші
+            </h2>
+            <p class="mt-1 text-sm text-neutral-500">
+              Роздріб vs опт vs повернення
+            </p>
+          </div>
+          <div class="mono chip bg-emerald-50 text-emerald-700">
+            день у нормі
+          </div>
+        </div>
+        <div class="mt-6 flex h-3 w-full overflow-hidden rounded-full bg-neutral-100">
+          <div class="h-full bg-emerald-500" style="width: 62%"></div>
+          <div class="h-full bg-blue-500" style="width: 37%"></div>
+          <div class="h-full bg-rose-400" style="width: 1%"></div>
+        </div>
+        <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div class="rounded-2xl bg-emerald-50/50 p-4">
+            <div class="flex items-center gap-2">
+              <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+              <span class="text-[13px] font-medium">Роздріб · чек</span>
+            </div>
+            <div class="mt-2 text-2xl font-bold">₴15 190</div>
+            <div class="mono mt-1 text-[11px] text-neutral-600">
+              38 продажів · 62%
+            </div>
+          </div>
+          <div class="rounded-2xl bg-blue-50/50 p-4">
+            <div class="flex items-center gap-2">
+              <span class="h-2 w-2 rounded-full bg-blue-500"></span>
+              <span class="text-[13px] font-medium">Опт · видаткова</span>
+            </div>
+            <div class="mt-2 text-2xl font-bold">₴9 070</div>
+            <div class="mono mt-1 text-[11px] text-neutral-600">
+              9 продажів · 37%
+            </div>
+          </div>
+          <div class="rounded-2xl bg-rose-50/50 p-4">
+            <div class="flex items-center gap-2">
+              <span class="h-2 w-2 rounded-full bg-rose-400"></span>
+              <span class="text-[13px] font-medium">Повернення</span>
+            </div>
+            <div class="mt-2 text-2xl font-bold text-rose-600">−₴240</div>
+            <div class="mono mt-1 text-[11px] text-neutral-600">
+              1 повернення · 1%
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom: two cards -->
+      <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div class="tile rounded-3xl p-6">
+          <div class="flex items-baseline justify-between">
+            <div>
+              <h2 class="text-lg font-semibold">Топ клієнти 🏆</h2>
+              <p class="mono text-[11px] text-neutral-500">хто дав найбільше</p>
+            </div>
+            <a href="#" class="text-[12px] font-medium text-purple-700 hover:text-purple-900">
+              всі →
+            </a>
+          </div>
+          <ul class="mt-4 space-y-1">
+            <li class="flex items-center gap-3 rounded-2xl px-2 py-2 transition-colors hover:bg-neutral-50">
+              <div class="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-orange-400 text-sm font-bold text-white">
+                МК
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-sm font-medium">Марія Коваленко</div>
+                <div class="mono text-[11px] text-neutral-500">4 покупки</div>
+              </div>
+              <div class="mono text-sm font-semibold">₴4 200</div>
+            </li>
+            <li class="flex items-center gap-3 rounded-2xl px-2 py-2 transition-colors hover:bg-neutral-50">
+              <div class="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-pink-300 to-fuchsia-400 text-sm font-bold text-white">
+                ІС
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-sm font-medium">Ігор Сидоренко</div>
+                <div class="mono text-[11px] text-neutral-500">2 покупки</div>
+              </div>
+              <div class="mono text-sm font-semibold">₴3 050</div>
+            </li>
+            <li class="flex items-center gap-3 rounded-2xl px-2 py-2 transition-colors hover:bg-neutral-50">
+              <div class="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-emerald-300 to-teal-400 text-sm font-bold text-white">
+                ОП
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-sm font-medium">Оксана Пасічник</div>
+                <div class="mono text-[11px] text-neutral-500">1 покупка</div>
+              </div>
+              <div class="mono text-sm font-semibold">₴1 500</div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="tile rounded-3xl p-6">
+          <div class="flex items-baseline justify-between">
+            <div>
+              <h2 class="text-lg font-semibold">Хіти дня 🔥</h2>
+              <p class="mono text-[11px] text-neutral-500">що беруть найчастіше</p>
+            </div>
+          </div>
+          <ul class="mt-4 space-y-3">
+            <li class="rounded-2xl p-2 transition-colors hover:bg-neutral-50">
+              <div class="flex items-center gap-3">
+                <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-100 text-base">
+                  ☕
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-sm font-medium">Кава Illy 250 г</div>
+                  <div class="mono text-[11px] text-neutral-500">18 шт · маржа 34%</div>
+                </div>
+                <div class="mono text-sm font-semibold">₴3 200</div>
+              </div>
+              <div class="ml-12 mt-2 h-1 overflow-hidden rounded-full bg-neutral-100">
+                <div class="h-full rounded-full bg-orange-400" style="width: 100%"></div>
+              </div>
+            </li>
+            <li class="rounded-2xl p-2 transition-colors hover:bg-neutral-50">
+              <div class="flex items-center gap-3">
+                <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-100 text-base">
+                  🥛
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-sm font-medium">Молоко 2.5% 1 л</div>
+                  <div class="mono text-[11px] text-neutral-500">52 шт · маржа 12%</div>
+                </div>
+                <div class="mono text-sm font-semibold">₴1 850</div>
+              </div>
+              <div class="ml-12 mt-2 h-1 overflow-hidden rounded-full bg-neutral-100">
+                <div class="h-full rounded-full bg-blue-400" style="width: 58%"></div>
+              </div>
+            </li>
+            <li class="rounded-2xl p-2 transition-colors hover:bg-neutral-50">
+              <div class="flex items-center gap-3">
+                <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-base">
+                  🍞
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-sm font-medium">Хліб «Український»</div>
+                  <div class="mono text-[11px] text-neutral-500">28 шт · маржа 18%</div>
+                </div>
+                <div class="mono text-sm font-semibold">₴980</div>
+              </div>
+              <div class="ml-12 mt-2 h-1 overflow-hidden rounded-full bg-neutral-100">
+                <div class="h-full rounded-full bg-amber-400" style="width: 30%"></div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
