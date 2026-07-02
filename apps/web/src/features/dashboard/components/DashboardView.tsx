@@ -4,6 +4,7 @@ import { AreaChart, type CustomTooltipProps } from '@tremor/react';
 import type {
   DashboardKpiDto,
   DashboardPeriod,
+  DashboardSyncSummary,
   RevenueTimelinePoint,
   RevenueTimelineResponse,
   TopCustomerDto,
@@ -45,6 +46,14 @@ export interface DashboardViewProps {
   topCustomers: TopCustomerDto[];
   topProducts: TopProductDto[];
   onOpenCustomers: () => void;
+  /** Стан синхронізації з Unipro. */
+  syncSummary: DashboardSyncSummary | undefined;
+  syncLoading: boolean;
+  /** Чи має користувач право запускати повний синк (OWNER/ADMIN). */
+  canTriggerSync: boolean;
+  /** Мутація «Оновити зараз» — pending. */
+  triggeringSync: boolean;
+  onTriggerSync: () => void;
 }
 
 /* ─────────────────── View ─────────────────── */
@@ -62,6 +71,11 @@ export function DashboardView(props: DashboardViewProps) {
     topCustomers,
     topProducts,
     onOpenCustomers,
+    syncSummary,
+    syncLoading,
+    canTriggerSync,
+    triggeringSync,
+    onTriggerSync,
   } = props;
   const periodLabel = PERIODS.find((p) => p.value === period)?.label ?? '';
 
@@ -69,12 +83,21 @@ export function DashboardView(props: DashboardViewProps) {
     <div className="space-y-4 pb-10 font-sans text-neutral-900">
       {/* Header */}
       <header className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div>
+        <div className="min-w-0">
           <div className="text-[13px] text-neutral-500">
             Доброго дня, {userName}
           </div>
-          <div className="mt-0.5 text-lg font-semibold text-neutral-900">
-            Огляд · {periodLabel}
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="text-lg font-semibold text-neutral-900">
+              Огляд · {periodLabel}
+            </div>
+            <SyncChip
+              summary={syncSummary}
+              loading={syncLoading}
+              canTrigger={canTriggerSync}
+              triggering={triggeringSync}
+              onTrigger={onTriggerSync}
+            />
           </div>
         </div>
         <PeriodTabs value={period} onChange={onPeriodChange} />
@@ -1020,4 +1043,124 @@ function avg(points: RevenueTimelinePoint[]): number {
   if (points.length === 0) return 0;
   const sum = points.reduce((acc, p) => acc + p.revenue, 0);
   return sum / points.length;
+}
+
+/* ─────────────────── Sync freshness chip ─────────────────── */
+
+function relativeTimeShort(iso: string | null | undefined): string {
+  if (!iso) return 'ніколи';
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return 'ніколи';
+  const diffSec = Math.max(0, Math.floor((Date.now() - then) / 1000));
+  if (diffSec < 30) return 'щойно';
+  if (diffSec < 60) return `${diffSec} с тому`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} хв тому`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour} год тому`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay < 30) return `${diffDay} дн тому`;
+  return fmt.date(iso);
+}
+
+/**
+ * Іконка refresh — власна, щоб не тягнути ще одну lucide-залежність.
+ * 14×14, обертається під час активного job / trigger mutation.
+ */
+function RefreshIcon({ spinning }: { spinning?: boolean }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={spinning ? 'animate-spin' : undefined}
+      aria-hidden
+    >
+      <polyline points="23 4 23 10 17 10" />
+      <polyline points="1 20 1 14 7 14" />
+      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+    </svg>
+  );
+}
+
+function SyncChip({
+  summary,
+  loading,
+  canTrigger,
+  triggering,
+  onTrigger,
+}: {
+  summary: DashboardSyncSummary | undefined;
+  loading: boolean;
+  canTrigger: boolean;
+  triggering: boolean;
+  onTrigger: () => void;
+}) {
+  if (loading && !summary) {
+    return (
+      <span className="inline-flex h-6 w-40 animate-pulse items-center rounded-full bg-neutral-100" />
+    );
+  }
+  const running = summary?.running ?? null;
+  const lastSuccessAt = summary?.lastSuccessAt ?? null;
+
+  // Freshness signal
+  const ageMin = lastSuccessAt
+    ? Math.floor((Date.now() - new Date(lastSuccessAt).getTime()) / 60_000)
+    : Infinity;
+  const dotClass = running
+    ? 'bg-purple-500 animate-pulse'
+    : ageMin < 30
+      ? 'bg-emerald-500'
+      : ageMin < 24 * 60
+        ? 'bg-amber-500'
+        : 'bg-rose-500';
+
+  const label = running
+    ? running.type === 'FULL_SYNC'
+      ? 'Оновлюємо…'
+      : running.entity
+        ? `Оновлюємо ${running.entity.toLowerCase()}…`
+        : 'Синхронізація…'
+    : lastSuccessAt
+      ? `Оновлено ${relativeTimeShort(lastSuccessAt)}`
+      : 'Ще не синхронізовано';
+
+  const disabled = !canTrigger || triggering || !!running;
+  const buttonTitle = !canTrigger
+    ? 'Ця дія доступна тільки власнику магазину або адміну'
+    : running
+      ? 'Синхронізація вже виконується'
+      : 'Синхронізувати зараз';
+
+  return (
+    <span
+      className="inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-white px-3 py-1 shadow-sm"
+      title={lastSuccessAt ? `Останнє успішне оновлення: ${fmt.datetime(lastSuccessAt)}` : undefined}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} aria-hidden />
+      <span className="mono font-mono text-[11px] tabular-nums text-neutral-600">
+        {label}
+      </span>
+      <button
+        type="button"
+        onClick={onTrigger}
+        disabled={disabled}
+        title={buttonTitle}
+        className={`-mr-1 inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors ${
+          disabled
+            ? 'text-neutral-300'
+            : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900'
+        }`}
+      >
+        <RefreshIcon spinning={triggering || !!running} />
+        <span className="sr-only">Оновити зараз</span>
+      </button>
+    </span>
+  );
 }

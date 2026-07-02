@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DashboardPeriod } from '@unipro-crm/shared-types';
 import { dashboardApi } from '../api';
 import { CustomersBreakdownModal } from '../components/CustomersBreakdownModal';
 import { DashboardView, PERIODS } from '../components/DashboardView';
+import { syncApi } from '@/features/sync/api';
 import { useAuthStore } from '@/app/auth-store';
 
 /* ─────────────────── Date helpers (container-scoped) ─────────────────── */
@@ -41,6 +42,7 @@ function monthBounds(monthValue: string): { from: string; to: string } {
 
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
+  const queryClient = useQueryClient();
   const [period, setPeriod] = useState<DashboardPeriod>('month');
   const [customersModalOpen, setCustomersModalOpen] = useState(false);
 
@@ -64,11 +66,40 @@ export function DashboardPage() {
     refetchOnWindowFocus: false,
   });
 
+  // Sync freshness: 30 с у спокої, 3 с коли job активний.
+  const syncQ = useQuery({
+    queryKey: ['sync-last'],
+    queryFn: () => syncApi.getLastSyncSummary(),
+    refetchInterval: (query) => (query.state.data?.running ? 3000 : 30_000),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
+
+  const triggerMut = useMutation({
+    mutationFn: () => syncApi.trigger(),
+    onSuccess: () => {
+      // Одразу оновити чіп — щоб з'явився активний job.
+      queryClient.invalidateQueries({ queryKey: ['sync-last'] });
+    },
+  });
+
+  // Коли активний job зникає — перерахувати дані дашборда.
+  const prevJobIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const currentJobId = syncQ.data?.running?.jobId ?? null;
+    const prevJobId = prevJobIdRef.current;
+    prevJobIdRef.current = currentJobId;
+    if (prevJobId && !currentJobId) {
+      queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
+    }
+  }, [syncQ.data?.running?.jobId, queryClient]);
+
   const kpi = q.data?.kpi;
   const timeline = q.data?.timeline;
   const topCustomers = q.data?.topCustomers ?? [];
   const topProducts = q.data?.topProducts ?? [];
   const periodLabel = PERIODS.find((p) => p.value === period)?.label ?? '';
+  const canTriggerSync = user?.role === 'OWNER' || user?.role === 'ADMIN';
 
   const handlePeriodChange = (next: DashboardPeriod) => {
     setPeriod(next);
@@ -108,6 +139,11 @@ export function DashboardPage() {
         topCustomers={topCustomers}
         topProducts={topProducts}
         onOpenCustomers={() => setCustomersModalOpen(true)}
+        syncSummary={syncQ.data}
+        syncLoading={syncQ.isLoading}
+        canTriggerSync={canTriggerSync}
+        triggeringSync={triggerMut.isPending}
+        onTriggerSync={() => triggerMut.mutate()}
       />
       <CustomersBreakdownModal
         open={customersModalOpen}

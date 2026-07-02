@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '@/prisma/prisma.module';
+import { SharedUniproModule } from '../shared/shared-unipro.module';
 import { CredentialsCipherService } from './application/credentials-cipher.service';
 import { DataSourcesService } from './application/data-sources.service';
 import { SyncSchedulerService } from './application/sync-scheduler.service';
@@ -11,7 +12,7 @@ import { DataSourcesController } from './presentation/data-sources.controller';
 import { SyncController } from './presentation/sync.controller';
 
 @Module({
-  imports: [PrismaModule, SyncQueueModule],
+  imports: [PrismaModule, SyncQueueModule, SharedUniproModule],
   controllers: [DataSourcesController, SyncController],
   providers: [
     CredentialsCipherService,

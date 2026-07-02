@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Post,
   Query,
@@ -14,6 +15,7 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { RolesGuard } from '@/common/guards/roles.guard';
 import { JwtAuthGuard } from '@/modules/auth/infrastructure/guards/jwt-auth.guard';
+import { DataSourceResolverService } from '@/modules/shared/data-source-resolver.service';
 import { SyncSchedulerService } from '../application/sync-scheduler.service';
 import { UniproSyncService } from '../application/unipro-sync.service';
 import { RunEntitySyncDto } from './dto/sync.dto';
@@ -26,7 +28,32 @@ export class SyncController {
   constructor(
     private readonly sync: UniproSyncService,
     private readonly scheduler: SyncSchedulerService,
+    private readonly resolver: DataSourceResolverService,
   ) {}
+
+  /**
+   * Легкий статус синку по дефолтному джерелу тенанта — для дашборду.
+   * Повертає sourceId, час останньої успішної синхронізації і активний job.
+   */
+  @Roles('OWNER', 'ADMIN', 'MANAGER', 'VIEWER')
+  @Get('last-sync')
+  async lastSync(@CurrentUser() user: JwtPayload) {
+    const sourceId = await this.resolver.resolve(user.tenantId);
+    return this.sync.getLastSyncSummary(user.tenantId, sourceId);
+  }
+
+  /**
+   * Поставити повний синк у BullMQ-чергу для дефолтного джерела тенанта.
+   * Повертається одразу з jobId, без чекання на завершення.
+   */
+  @Roles('OWNER', 'ADMIN')
+  @HttpCode(202)
+  @Post('trigger')
+  async trigger(@CurrentUser() user: JwtPayload) {
+    const sourceId = await this.resolver.resolve(user.tenantId);
+    const jobId = await this.scheduler.triggerNow(user.tenantId, sourceId);
+    return { jobId, sourceId };
+  }
 
   /** Зведений статус по сутностях + лічильники mirror-таблиць. */
   @Roles('OWNER', 'ADMIN', 'MANAGER')

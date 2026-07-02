@@ -59,3 +59,23 @@ export interface RunEntitySyncResponse {
   durationMs: number;
   errorMessage?: string;
 }
+
+/** Легкий статус синку для дашборду. Дефолтне джерело резолвиться сервером. */
+export interface DashboardSyncSummary {
+  dataSourceId: string;
+  /** Максимальний lastSuccessAt серед усіх сутностей. null якщо жодного успіху ще не було. */
+  lastSuccessAt: string | null;
+  /** Активний job (черга або виконується), якщо є. */
+  running: {
+    jobId: string;
+    type: SyncJobType;
+    entity: SyncEntityKind | null;
+    status: SyncJobStatus;
+    startedAt: string;
+  } | null;
+}
+
+export interface TriggerSyncResponse {
+  jobId: string;
+  sourceId: string;
+}

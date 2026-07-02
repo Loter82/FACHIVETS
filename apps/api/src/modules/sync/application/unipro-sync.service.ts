@@ -261,6 +261,50 @@ export class UniproSyncService {
     });
   }
 
+  /**
+   * Легка «прошивка» статусу для дашборду: коли востаннє успішно оновилися дані
+   * і чи виконується зараз якийсь job. Без сутностей і counts — лише те, що
+   * потрібно показати чіпом і кнопкою.
+   */
+  async getLastSyncSummary(tenantId: string, dataSourceId: string) {
+    const [maxCursor, runningJob] = await Promise.all([
+      this.prisma.syncCursor.findFirst({
+        where: { tenantId, dataSourceId, lastSuccessAt: { not: null } },
+        orderBy: { lastSuccessAt: 'desc' },
+        select: { lastSuccessAt: true },
+      }),
+      this.prisma.syncJob.findFirst({
+        where: {
+          tenantId,
+          dataSourceId,
+          status: { in: ['QUEUED', 'RUNNING'] },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          type: true,
+          entity: true,
+          status: true,
+          startedAt: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+    return {
+      dataSourceId,
+      lastSuccessAt: maxCursor?.lastSuccessAt?.toISOString() ?? null,
+      running: runningJob
+        ? {
+            jobId: runningJob.id,
+            type: runningJob.type,
+            entity: runningJob.entity,
+            status: runningJob.status,
+            startedAt: (runningJob.startedAt ?? runningJob.createdAt).toISOString(),
+          }
+        : null,
+    };
+  }
+
   // -------------------------------------------------------------------------
   // Dispatch — окрема логіка під кожну сутність
   // -------------------------------------------------------------------------

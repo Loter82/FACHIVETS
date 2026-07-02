@@ -1,8 +1,10 @@
 import type {
+  DashboardSyncSummary,
   RunEntitySyncResponse,
   SyncEntityKind,
   SyncJobDto,
   SyncStatusResponse,
+  TriggerSyncResponse,
 } from '@unipro-crm/shared-types';
 import { http } from '@/shared/lib/http';
 
@@ -21,6 +23,21 @@ export const syncApi = {
   },
   async runAll(sourceId: string): Promise<RunEntitySyncResponse[]> {
     const { data } = await http.post<RunEntitySyncResponse[]>(`/sync/${sourceId}/run-all`);
+    return data;
+  },
+  /**
+   * Легкий статус для дашборду по дефолтному джерелу тенанта.
+   * Дозволено всім ролям (VIEWER теж).
+   */
+  async getLastSyncSummary(): Promise<DashboardSyncSummary> {
+    const { data } = await http.get<DashboardSyncSummary>('/sync/last-sync');
+    return data;
+  },
+  /**
+   * Поставити повний синк у чергу. Тільки OWNER/ADMIN.
+   */
+  async trigger(): Promise<TriggerSyncResponse> {
+    const { data } = await http.post<TriggerSyncResponse>('/sync/trigger');
     return data;
   },
 };
