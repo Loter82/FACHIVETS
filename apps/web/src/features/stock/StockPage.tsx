@@ -177,8 +177,16 @@ function ItemsTab() {
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSearch(searchDraft.trim());
+    const trimmed = searchDraft.trim();
+    setSearch(trimmed);
     setPage(1);
+    // Пошук має знайти товар і тоді, коли він вже продавався до нуля і зник
+    // з mirror_store_stock: сервер тепер підтягує такі товари з каталогу
+    // з qtty=0, тому за замовчуванням фільтр «Тільки в наявності» ховав би
+    // результат. Розширюємо до «Всі», якщо явно не обрано інший стан.
+    if (trimmed && presence === 'in') {
+      setPresence('all');
+    }
   };
 
   return (

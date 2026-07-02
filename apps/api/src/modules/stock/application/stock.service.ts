@@ -305,11 +305,13 @@ export class StockService {
     if (q.groupId !== undefined && q.groupId !== null) {
       goodFilters.push(Prisma.sql`group_id = ${q.groupId}`);
     }
-    if (q.search && q.search.trim()) {
-      const term = `%${q.search.trim().toLowerCase()}%`;
+    const searchTerm: string | null = q.search && q.search.trim()
+      ? `%${q.search.trim().toLowerCase()}%`
+      : null;
+    if (searchTerm !== null) {
       goodFilters.push(Prisma.sql`(
-        LOWER(COALESCE(good_name, '')) LIKE ${term}
-        OR LOWER(COALESCE(good_code, '')) LIKE ${term}
+        LOWER(COALESCE(good_name, '')) LIKE ${searchTerm}
+        OR LOWER(COALESCE(good_code, '')) LIKE ${searchTerm}
       )`);
     }
     switch (presence) {
@@ -349,6 +351,48 @@ export class StockService {
 
     const saleP = saleDocPredicateSql('d');
 
+    // Fallback: коли задано пошук — додатково шукаємо в каталозі товарів
+    // (mirror_goods) і показуємо ті, які взагалі відсутні в mirror_store_stock
+    // (наприклад, продалися до нуля і Unipro прибрала їх з uniAStoreNow, або
+    // це «сервіси» без обліку залишку). Такі товари вертаються з qtty=0.
+    // last_sale_at для них дотягується у наступному запиті так само, як і для
+    // товарів зі складу.
+    const catalogMatchesCte =
+      searchTerm !== null
+        ? Prisma.sql`,
+      catalog_matches AS (
+        SELECT
+          g."externalId"                          AS good_id,
+          0::double precision                     AS total_qtty,
+          g."code"                                AS good_code,
+          COALESCE(g."nameFull", g."name")        AS good_name,
+          g."groupId"                             AS group_id,
+          g."unitType"                            AS unit,
+          COALESCE(g."priceIn", 0)                AS price_in,
+          COALESCE(g."priceOut", 0)               AS price_out
+        FROM mirror_goods g
+        WHERE g."tenantId" = ${tenantId}
+          AND g."dataSourceId" = ${dataSourceId}
+          AND (g."deleted" IS NULL OR g."deleted" = 0)
+          AND (
+            LOWER(COALESCE(g."nameFull", '')) LIKE ${searchTerm}
+            OR LOWER(COALESCE(g."name", '')) LIKE ${searchTerm}
+            OR LOWER(COALESCE(g."code", '')) LIKE ${searchTerm}
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM per_good pg WHERE pg.good_id = g."externalId"
+          )
+      ),
+      all_goods AS (
+        SELECT good_id, total_qtty, good_code, good_name, group_id, unit, price_in, price_out FROM per_good
+        UNION ALL
+        SELECT good_id, total_qtty, good_code, good_name, group_id, unit, price_in, price_out FROM catalog_matches
+      )`
+        : Prisma.sql`,
+      all_goods AS (
+        SELECT good_id, total_qtty, good_code, good_name, group_id, unit, price_in, price_out FROM per_good
+      )`;
+
     // Внутрішня агрегація — без last_sale_at (його дотягуємо окремим запитом
     // для повернених good_ids, щоб не робити корельовану підзапит по всіх SKU).
     const enrichedCte = Prisma.sql`
@@ -369,31 +413,31 @@ export class StockService {
          AND g."externalId" = s."goodId"
         ${stockWhere}
         GROUP BY s."goodId"
-      ),
+      )${catalogMatchesCte},
       enriched AS (
         SELECT
-          pg.good_id,
-          pg.good_code,
-          pg.good_name,
-          pg.group_id,
+          ag.good_id,
+          ag.good_code,
+          ag.good_name,
+          ag.group_id,
           gg."name"                                                 AS group_name,
-          pg.unit,
-          pg.price_in,
-          pg.price_out,
-          pg.total_qtty,
-          CASE WHEN pg.total_qtty > 0 THEN pg.total_qtty * pg.price_in ELSE 0 END  AS value_cost,
-          CASE WHEN pg.total_qtty > 0 THEN pg.total_qtty * pg.price_out ELSE 0 END AS value_sale,
-          CASE WHEN pg.total_qtty > 0 THEN pg.total_qtty * (pg.price_out - pg.price_in) ELSE 0 END AS margin_amount,
+          ag.unit,
+          ag.price_in,
+          ag.price_out,
+          ag.total_qtty,
+          CASE WHEN ag.total_qtty > 0 THEN ag.total_qtty * ag.price_in ELSE 0 END  AS value_cost,
+          CASE WHEN ag.total_qtty > 0 THEN ag.total_qtty * ag.price_out ELSE 0 END AS value_sale,
+          CASE WHEN ag.total_qtty > 0 THEN ag.total_qtty * (ag.price_out - ag.price_in) ELSE 0 END AS margin_amount,
           CASE
-            WHEN pg.total_qtty > 0 AND pg.price_out > 0
-            THEN ((pg.price_out - pg.price_in) / pg.price_out) * 100
+            WHEN ag.total_qtty > 0 AND ag.price_out > 0
+            THEN ((ag.price_out - ag.price_in) / ag.price_out) * 100
             ELSE 0
           END                                                       AS margin_pct
-        FROM per_good pg
+        FROM all_goods ag
         LEFT JOIN mirror_goods_groups gg
           ON gg."tenantId" = ${tenantId}
          AND gg."dataSourceId" = ${dataSourceId}
-         AND gg."externalId" = pg.group_id
+         AND gg."externalId" = ag.group_id
       )
     `;
 
