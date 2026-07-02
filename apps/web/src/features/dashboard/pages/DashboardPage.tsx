@@ -112,9 +112,9 @@ function fmtDeltaLabel(delta: Delta): string {
 
 function compactMoney(v: number): string {
   const abs = Math.abs(v);
-  if (abs >= 1_000_000) return `${(v / 1_000_000).toFixed(1)} млн ₴`;
-  if (abs >= 1_000) return `${(v / 1_000).toFixed(0)} тис ₴`;
-  return `${v.toFixed(0)} ₴`;
+  if (abs >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${Math.round(v / 1000)}k`;
+  return `${Math.round(v)}`;
 }
 
 export function DashboardPage() {
@@ -239,11 +239,7 @@ export function DashboardPage() {
           label="Прибуток"
           value={fmt.money(kpi?.grossProfit ?? 0)}
           delta={kpi ? fmt.delta(kpi.grossProfit, kpi.grossProfitPrev) : null}
-          hint={
-            kpi?.marginPct != null
-              ? `маржа ${kpi.marginPct.toFixed(1)}%`
-              : 'маржа —'
-          }
+          hint="маржа"
           decorationColor="emerald"
           loading={q.isLoading}
           marginPct={kpi?.marginPct ?? null}
@@ -361,11 +357,11 @@ function KpiCard({
         <Text className="!font-medium">{label}</Text>
         {loading ? (
           <div className="h-5 w-14 animate-pulse rounded-tremor-full bg-tremor-background-subtle" />
-        ) : (
-          <BadgeDelta deltaType={deltaType(delta)} isIncreasePositive>
+        ) : delta ? (
+          <BadgeDelta deltaType={deltaType(delta)} isIncreasePositive size="xs">
             {fmtDeltaLabel(delta)}
           </BadgeDelta>
-        )}
+        ) : null}
       </Flex>
       {loading ? (
         <div className="mt-3 h-8 w-32 animate-pulse rounded bg-tremor-background-subtle" />
@@ -375,7 +371,7 @@ function KpiCard({
       {marginPct != null && !loading && (
         <div className="mt-3">
           <Flex>
-            <Text className="!text-xs">{hint}</Text>
+            <Text className="!text-xs">{hint ?? 'маржа'}</Text>
             <Text className="!text-xs tabular-nums">{marginPct.toFixed(1)}%</Text>
           </Flex>
           <ProgressBar
@@ -461,34 +457,16 @@ function RevenueCard({
     }));
   }, [timeline]);
 
-  const delta = kpi ? fmt.delta(kpi.revenue, kpi.revenuePrev) : null;
-
   return (
     <Card>
-      <Flex alignItems="start" className="gap-4">
-        <div>
-          <Title>Динаміка виторгу</Title>
-          <Text className="mt-1">
-            {timeline
-              ? `${bucketLabel(timeline.bucket)} · ${chartData.length} точок`
-              : 'завантаження…'}
-          </Text>
-        </div>
-        {!loading && delta && (
-          <div className="text-right">
-            <Text className="!text-xs uppercase tracking-wider">Загалом</Text>
-            <Metric className="mt-1 !text-xl">{fmt.money(kpi!.revenue)}</Metric>
-            <BadgeDelta
-              deltaType={deltaType(delta)}
-              isIncreasePositive
-              size="xs"
-              className="mt-1"
-            >
-              {fmtDeltaLabel(delta)}
-            </BadgeDelta>
-          </div>
-        )}
-      </Flex>
+      <div>
+        <Title>Динаміка виторгу</Title>
+        <Text className="mt-1">
+          {timeline
+            ? `${bucketLabel(timeline.bucket)} · ${chartData.length} точок · виторг у грн`
+            : 'завантаження…'}
+        </Text>
+      </div>
 
       {loading ? (
         <div className="mt-6 h-72 animate-pulse rounded-tremor-default bg-tremor-background-subtle" />
@@ -499,11 +477,13 @@ function RevenueCard({
           categories={['Виторг']}
           colors={['blue']}
           valueFormatter={compactMoney}
-          yAxisWidth={72}
+          customTooltip={ChartTooltip}
+          yAxisWidth={64}
           showLegend={false}
           showAnimation
           curveType="monotone"
           className="mt-6 h-72"
+          intervalType="preserveStartEnd"
         />
       ) : (
         <div className="mt-6 flex h-72 items-center justify-center text-tremor-default text-tremor-content">
@@ -511,6 +491,36 @@ function RevenueCard({
         </div>
       )}
     </Card>
+  );
+}
+
+function ChartTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: Record<string, unknown>; value: number; color?: string }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0];
+  if (!row) return null;
+  const orders = Number(row.payload['Продажі'] ?? 0);
+  return (
+    <div className="rounded-tremor-default border border-tremor-border bg-white px-3 py-2 shadow-tremor-dropdown">
+      <div className="text-tremor-label font-medium uppercase tracking-wider text-tremor-content">
+        {label}
+      </div>
+      <div className="mt-1 text-tremor-title font-semibold tabular-nums text-tremor-content-strong">
+        {fmt.money(row.value)}
+      </div>
+      {orders > 0 && (
+        <div className="font-mono text-tremor-label tabular-nums text-tremor-content">
+          {fmt.num(orders)} продажів
+        </div>
+      )}
+    </div>
   );
 }
 
