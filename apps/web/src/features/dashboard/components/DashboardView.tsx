@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AreaChart, type CustomTooltipProps } from '@tremor/react';
 import type {
@@ -118,7 +118,8 @@ export function DashboardView(props: DashboardViewProps) {
         <ProfitCard kpi={kpi} loading={loading} />
         <MetricCard
           label="продажі"
-          value={kpi ? fmt.num(kpi.ordersCount) : '—'}
+          value={kpi?.ordersCount}
+          format={fmt.num}
           delta={kpi ? fmt.delta(kpi.ordersCount, kpi.ordersCountPrev) : null}
           hint={kpi ? `сер. чек ${fmt.money(kpi.avgCheck)}` : undefined}
           loading={loading}
@@ -129,7 +130,8 @@ export function DashboardView(props: DashboardViewProps) {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <MetricCard
           label="клієнти"
-          value={kpi ? fmt.num(kpi.uniqueCustomers) : '—'}
+          value={kpi?.uniqueCustomers}
+          format={fmt.num}
           delta={kpi ? fmt.delta(kpi.uniqueCustomers, kpi.uniqueCustomersPrev) : null}
           hint="хто і на скільки купив"
           onClick={onOpenCustomers}
@@ -137,14 +139,16 @@ export function DashboardView(props: DashboardViewProps) {
         />
         <MetricCard
           label="одиниць"
-          value={kpi ? fmt.num(kpi.itemsSold) : '—'}
+          value={kpi?.itemsSold}
+          format={fmt.num}
           delta={null}
           hint="товарів продано"
           loading={loading}
         />
         <MetricCard
           label="повернень"
-          value={kpi ? fmt.money(kpi.returnsSum) : '—'}
+          value={kpi?.returnsSum}
+          format={fmt.money}
           delta={null}
           hint={
             kpi && kpi.revenue > 0
@@ -304,7 +308,7 @@ function HeroCard({
             <div className="h-11 w-60 animate-pulse rounded-lg bg-white/15 md:h-14 md:w-72" />
           ) : (
             <div className="font-mono text-5xl font-bold leading-none tracking-tight tabular-nums md:text-6xl">
-              {fmt.money(kpi?.revenue ?? 0)}
+              <AnimatedNumber value={kpi?.revenue ?? 0} format={fmt.money} />
             </div>
           )}
           {delta && !loading && (
@@ -461,7 +465,7 @@ function ProfitCard({
           <div className="mt-3 h-9 w-40 animate-pulse rounded-lg bg-white/15" />
         ) : (
           <div className="mt-3 font-mono text-4xl font-bold tabular-nums leading-none tracking-tight">
-            {fmt.money(kpi?.grossProfit ?? 0)}
+            <AnimatedNumber value={kpi?.grossProfit ?? 0} format={fmt.money} />
           </div>
         )}
         <div className="mt-3 flex items-baseline justify-between">
@@ -502,6 +506,7 @@ function ProfitCard({
 function MetricCard({
   label,
   value,
+  format,
   delta,
   hint,
   loading,
@@ -509,7 +514,8 @@ function MetricCard({
   negative,
 }: {
   label: string;
-  value: string;
+  value: number | null | undefined;
+  format: (v: number) => string;
   delta: { value: number; positive: boolean } | null;
   hint?: string;
   loading: boolean;
@@ -518,6 +524,7 @@ function MetricCard({
 }) {
   const clickable = !!onClick;
   const Wrapper: React.ElementType = clickable ? 'button' : 'div';
+  const hasValue = value !== null && value !== undefined;
   return (
     <Wrapper
       type={clickable ? 'button' : undefined}
@@ -538,7 +545,7 @@ function MetricCard({
           </span>
         )}
       </div>
-      {loading ? (
+      {loading || !hasValue ? (
         <div className="mt-3 h-7 w-24 animate-pulse rounded-lg bg-neutral-100" />
       ) : (
         <div
@@ -546,7 +553,7 @@ function MetricCard({
             negative ? 'text-rose-600' : 'text-neutral-900'
           }`}
         >
-          {value}
+          <AnimatedNumber value={value} format={format} />
         </div>
       )}
       <div className="mt-1 flex items-baseline gap-2 font-mono text-[11px] tabular-nums">
@@ -1030,6 +1037,75 @@ function bucketLabel(b: 'hour' | 'day' | 'week' | 'month'): string {
       : b === 'week'
         ? 'по тижнях'
         : 'по місяцях';
+}
+
+/* ─────────────────── Animated numbers ─────────────────── */
+
+/**
+ * Плавна анімація числа від попереднього значення до нового.
+ * - Перший ререндер із target-значенням: без анімації (щоб на loading→data не було стрибка з 0).
+ * - Наступні зміни: rAF-анімація ~700 мс з easeOutCubic.
+ * - Респект prefers-reduced-motion: миттєвий snap без tween.
+ */
+function useAnimatedNumber(target: number, duration = 700): number {
+  const [display, setDisplay] = useState(target);
+  const fromRef = useRef(target);
+  const targetRef = useRef(target);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (target === targetRef.current) return;
+    const from = fromRef.current;
+    const to = target;
+    targetRef.current = to;
+
+    // Reduced motion — миттєво.
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      fromRef.current = to;
+      setDisplay(to);
+      return;
+    }
+
+    const startedAt = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startedAt) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const value = from + (to - from) * eased;
+      setDisplay(value);
+      if (t < 1) {
+        rafRef.current = requestAnimationFrame(step);
+      } else {
+        fromRef.current = to;
+        rafRef.current = null;
+      }
+    };
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(step);
+
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, [target, duration]);
+
+  return display;
+}
+
+function AnimatedNumber({
+  value,
+  format,
+  duration,
+}: {
+  value: number;
+  format: (v: number) => string;
+  duration?: number;
+}) {
+  const animated = useAnimatedNumber(value, duration);
+  // aria-live=off — щоб скрін-рідери не читали проміжні значення на 60 fps.
+  return <span aria-live="off">{format(animated)}</span>;
 }
 
 function compactMoney(v: number): string {
