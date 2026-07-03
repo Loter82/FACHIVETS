@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type {
   DataSourceDto,
   DataSourceSummary,
@@ -17,6 +17,8 @@ import { MssqlAdapterService } from '../infrastructure/mssql-adapter.service';
 
 @Injectable()
 export class DataSourcesService {
+  private readonly logger = new Logger(DataSourcesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly cipher: CredentialsCipherService,
@@ -105,13 +107,27 @@ export class DataSourcesService {
     await this.prisma.dataSource.delete({ where: { id } });
   }
 
-  /** Синхронізувати BullMQ-розклад зі станом в БД. */
+  /**
+   * Синхронізувати BullMQ-розклад зі станом в БД.
+   *
+   * Тепер основний планувальник — це in-process `AutoSyncCronService`, який не
+   * залежить від Redis. BullMQ-виклик тут лишається як legacy шлях (raз запрацює
+   * Redis — планувальники також будуть); помилки Redis'а не мають блокувати
+   * оновлення DataSource в UI.
+   */
   private async reconcileSchedule(row: DataSource): Promise<void> {
     const shouldRun = row.status === 'ACTIVE' && row.autoSyncEnabled;
-    if (shouldRun) {
-      await this.scheduler.enroll(row.tenantId, row.id, row.syncIntervalMinutes);
-    } else {
-      await this.scheduler.unenroll(row.id);
+    try {
+      if (shouldRun) {
+        await this.scheduler.enroll(row.tenantId, row.id, row.syncIntervalMinutes);
+      } else {
+        await this.scheduler.unenroll(row.id);
+      }
+    } catch (err) {
+      this.logger.warn(
+        `BullMQ schedule reconcile skipped for ds=${row.id}: ${(err as Error).message}. ` +
+          `Auto-sync працює через AutoSyncCronService і не залежить від Redis.`,
+      );
     }
   }
 

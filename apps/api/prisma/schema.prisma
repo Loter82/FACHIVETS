@@ -152,7 +152,7 @@ model DataSource {
   /// Публічні (нешифровані) налаштування: розклад, які сутності синхронізувати, обмеження тощо.
   settings          Json             @default("{}")
   /// Увімкнено автоматичну синхронізацію по розкладу.
-  autoSyncEnabled   Boolean          @default(false)
+  autoSyncEnabled   Boolean          @default(true)
   /// Інтервал автосинку в хвилинах (мін. 5, за замовч. 15).
   syncIntervalMinutes Int            @default(15)
   /// Наступна планова синхронізація — оновлюється воркером після завершення job'у.

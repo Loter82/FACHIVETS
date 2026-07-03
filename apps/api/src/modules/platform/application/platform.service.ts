@@ -134,15 +134,31 @@ export class PlatformService {
 
     // Якщо тенант з ACTIVE став SUSPENDED — знімаємо всі його розклади.
     // Якщо навпаки — вмикаємо назад активні джерела з autoSyncEnabled.
+    // BullMQ-помилки (напр. немає Redis) не мають блокувати оновлення тенанта:
+    // in-process AutoSyncCronService підбере зміни через autoSyncEnabled/status.
     if (wasActive && !willBeActive) {
       const sources = await this.prisma.dataSource.findMany({ where: { tenantId: id } });
-      for (const s of sources) await this.scheduler.unenroll(s.id);
+      for (const s of sources) {
+        try {
+          await this.scheduler.unenroll(s.id);
+        } catch (err) {
+          this.logger.warn(
+            `Suspend tenant: unenroll ds=${s.id} skipped: ${(err as Error).message}`,
+          );
+        }
+      }
     } else if (!wasActive && willBeActive) {
       const sources = await this.prisma.dataSource.findMany({
         where: { tenantId: id, status: 'ACTIVE', autoSyncEnabled: true },
       });
       for (const s of sources) {
-        await this.scheduler.enroll(s.tenantId, s.id, s.syncIntervalMinutes);
+        try {
+          await this.scheduler.enroll(s.tenantId, s.id, s.syncIntervalMinutes);
+        } catch (err) {
+          this.logger.warn(
+            `Reactivate tenant: enroll ds=${s.id} skipped: ${(err as Error).message}`,
+          );
+        }
       }
     }
 
@@ -161,7 +177,15 @@ export class PlatformService {
     if (t.slug === (process.env.PLATFORM_TENANT_SLUG ?? '_platform')) {
       throw new BadRequestException('Неможливо видалити платформ-тенант');
     }
-    for (const s of t.dataSources) await this.scheduler.unenroll(s.id);
+    for (const s of t.dataSources) {
+      try {
+        await this.scheduler.unenroll(s.id);
+      } catch (err) {
+        this.logger.warn(
+          `Delete tenant: unenroll ds=${s.id} skipped: ${(err as Error).message}`,
+        );
+      }
+    }
     await this.prisma.tenant.delete({ where: { id } });
   }
 
