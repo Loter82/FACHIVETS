@@ -43,7 +43,7 @@ function monthBounds(monthValue: string): { from: string; to: string } {
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
   const queryClient = useQueryClient();
-  const [period, setPeriod] = useState<DashboardPeriod>('month');
+  const [period, setPeriod] = useState<DashboardPeriod>('today');
   const [customersModalOpen, setCustomersModalOpen] = useState(false);
 
   const today = todayLocal();
@@ -63,7 +63,11 @@ export function DashboardPage() {
   const q = useQuery({
     queryKey: ['dashboard-overview', period, rangeKey],
     queryFn: () => dashboardApi.overview(period, range),
-    refetchOnWindowFocus: false,
+    // Коли користувач повертається у вкладку — тихо перезаписуємо цифри.
+    refetchOnWindowFocus: true,
+    // Не спамити ре-fetch-ами: staleTime робить фокус-refetch тільки якщо дані
+    // старші ніж 15 сек. Все, що новіше — просто показуємо з кешу.
+    staleTime: 15_000,
   });
 
   // Sync freshness: 30 с у спокої, 3 с коли job активний.

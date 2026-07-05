@@ -189,30 +189,60 @@ function PeriodTabs({
   onChange: (p: DashboardPeriod) => void;
 }) {
   return (
-    <nav
-      aria-label="Період"
-      className="-mx-4 overflow-x-auto px-4 md:mx-0 md:overflow-visible md:px-0"
-    >
-      <div className="inline-flex w-max items-center rounded-full border border-neutral-200 bg-white p-1 shadow-sm">
-        {PERIODS.map((p) => {
-          const active = p.value === value;
-          return (
-            <button
-              key={p.value}
-              type="button"
-              onClick={() => onChange(p.value)}
-              className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
-                active
-                  ? 'bg-neutral-900 text-white shadow-sm'
-                  : 'text-neutral-500 hover:text-neutral-900'
-              }`}
-            >
-              {p.label}
-            </button>
-          );
-        })}
+    <>
+      {/* Mobile: native select — гарантовано влазить у 320px і використовує
+          системний picker (звичний UX). */}
+      <div className="relative md:hidden">
+        <select
+          aria-label="Період"
+          value={value}
+          onChange={(e) => onChange(e.target.value as DashboardPeriod)}
+          className="h-10 w-full appearance-none rounded-full border border-neutral-200 bg-white px-4 pr-10 text-sm font-medium text-neutral-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500/40"
+        >
+          {PERIODS.map((p) => (
+            <option key={p.value} value={p.value}>
+              Період: {p.label}
+            </option>
+          ))}
+        </select>
+        <svg
+          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-500"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden
+        >
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
       </div>
-    </nav>
+
+      {/* Desktop: segmented pills */}
+      <nav
+        aria-label="Період"
+        className="hidden overflow-x-auto md:block md:overflow-visible"
+      >
+        <div className="inline-flex w-max items-center rounded-full border border-neutral-200 bg-white p-1 shadow-sm">
+          {PERIODS.map((p) => {
+            const active = p.value === value;
+            return (
+              <button
+                key={p.value}
+                type="button"
+                onClick={() => onChange(p.value)}
+                className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
+                  active
+                    ? 'bg-neutral-900 text-white shadow-sm'
+                    : 'text-neutral-500 hover:text-neutral-900'
+                }`}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </>
   );
 }
 
