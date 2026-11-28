@@ -3,6 +3,7 @@ import type {
   CustomerListResponse,
   CustomerMonthlyQuery,
   CustomerMonthlyResponse,
+  CustomerOrderDetailsDto,
   CustomerOrdersResponse,
   CustomerProfileDto,
 } from '@unipro-crm/shared-types';
@@ -21,6 +22,10 @@ export const customersApi = {
     const { data } = await http.get<CustomerOrdersResponse>(`/customers/${id}/orders`, {
       params: { page, pageSize },
     });
+    return data;
+  },
+  async orderDetails(id: string, docId: string): Promise<CustomerOrderDetailsDto> {
+    const { data } = await http.get<CustomerOrderDetailsDto>(`/customers/${id}/orders/${docId}`);
     return data;
   },
   async monthly(id: string, query: CustomerMonthlyQuery = {}): Promise<CustomerMonthlyResponse> {

@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { ArrowLeft, Store, Receipt, ChevronLeft, ChevronRight, Phone, MapPin, Building2, TrendingUp, TrendingDown } from 'lucide-react';
-import type { CustomerMonthlyMetricDto } from '@unipro-crm/shared-types';
+import type { CustomerMonthlyMetricDto, CustomerOrderDto } from '@unipro-crm/shared-types';
 import { customersApi } from './api';
+import { OrderDetailsModal } from './OrderDetailsModal';
 import { fmt } from '@/shared/lib/format';
 
 export function CustomerProfilePage() {
   const { id = '' } = useParams<{ id: string }>();
   const [page, setPage] = useState(1);
   const pageSize = 20;
+  const [selectedOrder, setSelectedOrder] = useState<CustomerOrderDto | null>(null);
 
   const profileQ = useQuery({
     queryKey: ['customer', id],
@@ -173,7 +175,11 @@ export function CustomerProfilePage() {
           )}
           <ul className="divide-y divide-base-200">
             {ordersQ.data?.items.map((o) => (
-              <li key={o.id} className="flex flex-col gap-1 px-4 py-3">
+              <li
+                key={o.id}
+                className="flex cursor-pointer flex-col gap-1 px-4 py-3 active:bg-base-100/60"
+                onClick={() => setSelectedOrder(o)}
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="text-xs text-base-content/60">{fmt.datetime(o.dateTime)}</div>
@@ -217,7 +223,11 @@ export function CustomerProfilePage() {
                 </tr>
               )}
               {ordersQ.data?.items.map((o) => (
-                <tr key={o.id} className="border-b border-base-100 hover:bg-base-100/60">
+                <tr
+                  key={o.id}
+                  className="cursor-pointer border-b border-base-100 hover:bg-base-100/60"
+                  onClick={() => setSelectedOrder(o)}
+                >
                   <td className="whitespace-nowrap text-xs">{fmt.datetime(o.dateTime)}</td>
                   <td className="font-mono text-xs text-base-content/60">{o.docNum ?? '—'}</td>
                   <td>
@@ -268,6 +278,12 @@ export function CustomerProfilePage() {
           </div>
         )}
       </div>
+
+      <OrderDetailsModal
+        customerId={id}
+        order={selectedOrder}
+        onClose={() => setSelectedOrder(null)}
+      />
     </div>
   );
 }

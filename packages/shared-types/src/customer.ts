@@ -141,3 +141,8 @@ export interface CustomerOrderItemDto {
   discount: number;
   sum: number;
 }
+
+export interface CustomerOrderDetailsDto {
+  order: CustomerOrderDto;
+  items: CustomerOrderItemDto[];
+}

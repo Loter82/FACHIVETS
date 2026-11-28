@@ -47,6 +47,17 @@ export class CustomersController {
   }
 
   @Roles('OWNER', 'ADMIN', 'MANAGER', 'VIEWER')
+  @Get(':id/orders/:docId')
+  orderDetails(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('docId') docId: string,
+    @Query() q: CustomerProfileQueryDto,
+  ) {
+    return this.customers.orderDetails(user.tenantId, q.sourceId, id, docId);
+  }
+
+  @Roles('OWNER', 'ADMIN', 'MANAGER', 'VIEWER')
   @Get(':id/monthly')
   monthly(
     @CurrentUser() user: JwtPayload,
