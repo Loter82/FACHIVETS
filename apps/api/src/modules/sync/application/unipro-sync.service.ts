@@ -19,7 +19,7 @@ import type { Prisma, SyncEntity, SyncJobStatus } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.module';
 import type { MssqlCredentials } from '@unipro-crm/shared-types';
 import { CredentialsCipherService } from './credentials-cipher.service';
-import { CustomerStatsService } from '../../shared/customer-stats.service';
+import { SalesFactsService } from '../../shared/sales-facts.service';
 import { MssqlAdapterService } from '../infrastructure/mssql-adapter.service';
 import {
   mapDocument,
@@ -97,7 +97,7 @@ export class UniproSyncService {
     private readonly prisma: PrismaService,
     private readonly cipher: CredentialsCipherService,
     private readonly mssql: MssqlAdapterService,
-    private readonly customerStats: CustomerStatsService,
+    private readonly salesFacts: SalesFactsService,
   ) {}
 
   /**
@@ -154,7 +154,7 @@ export class UniproSyncService {
       });
       // Документи/товари змінились → перерахувати агрегати клієнтів у фоні.
       if ((entity === 'DOCUMENTS' || entity === 'GOODS') && out.written > 0) {
-        void this.customerStats.rebuild(tenantId, dataSourceId);
+        void this.salesFacts.rebuild(tenantId, dataSourceId);
       }
       return {
         jobId: job.id,

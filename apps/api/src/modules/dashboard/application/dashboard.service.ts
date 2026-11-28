@@ -15,12 +15,7 @@ import type {
 } from '@unipro-crm/shared-types';
 import { PrismaService } from '@/prisma/prisma.module';
 import { DataSourceResolverService } from '../../shared/data-source-resolver.service';
-import {
-  retailPredicateSql,
-  returnDocPredicateSql,
-  saleDocPredicateSql,
-  wholesalePredicateSql,
-} from '../../shared/unipro/doc-sql';
+import { saleDocPredicateSql } from '../../shared/unipro/doc-sql';
 
 interface PeriodRange {
   from: Date;
@@ -40,10 +35,6 @@ interface KpiRow {
   retail_orders: bigint;
   wholesale_revenue: number | string | null;
   wholesale_orders: bigint;
-}
-
-interface KpiItemsRow {
-  items_sold: number | string | null;
   cogs: number | string | null;
 }
 
@@ -102,105 +93,21 @@ export class DashboardService {
     range?: PeriodRange,
   ): Promise<DashboardKpiDto> {
     const r = range ?? this.resolveRange(period);
-    const isSale = saleDocPredicateSql('d');
-    const isReturn = returnDocPredicateSql('d');
-    const isRetail = retailPredicateSql('d');
-    const isWholesale = wholesalePredicateSql('d');
 
-    const dateFilter = r.from
-      ? Prisma.sql`AND d."dateTime" >= ${r.from} AND d."dateTime" < ${r.to}`
-      : Prisma.empty;
-
-    const [rows, itemsRows] = await Promise.all([
-      this.prisma.$queryRaw<KpiRow[]>(Prisma.sql`
-        SELECT
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isSale}), 0) AS revenue,
-          COUNT(*) FILTER (WHERE ${isSale}) AS orders_count,
-          COUNT(DISTINCT d."partnerId") FILTER (WHERE ${isSale} AND d."partnerId" IS NOT NULL AND d."partnerId" > 0) AS unique_customers,
-          0::numeric AS items_sold,
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isReturn}), 0) AS returns_sum,
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isRetail}), 0) AS retail_revenue,
-          COUNT(*) FILTER (WHERE ${isRetail}) AS retail_orders,
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isWholesale}), 0) AS wholesale_revenue,
-          COUNT(*) FILTER (WHERE ${isWholesale}) AS wholesale_orders
-        FROM mirror_documents d
-        WHERE d."tenantId" = ${tenantId}
-          AND d."dataSourceId" = ${dataSourceId}
-          ${dateFilter}
-      `),
-      this.prisma.$queryRaw<KpiItemsRow[]>(Prisma.sql`
-        SELECT
-          COALESCE(SUM(i.qtty), 0) AS items_sold,
-          COALESCE(SUM(i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0)), 0) AS cogs
-        FROM mirror_document_items i
-        JOIN mirror_documents d
-          ON d."tenantId" = i."tenantId"
-          AND d."dataSourceId" = i."dataSourceId"
-          AND d."externalId" = i."externalDocId"
-        LEFT JOIN mirror_goods g
-          ON g."tenantId" = i."tenantId"
-          AND g."dataSourceId" = i."dataSourceId"
-          AND g."externalId"::bigint = i."externalGoodId"
-        WHERE i."tenantId" = ${tenantId}
-          AND i."dataSourceId" = ${dataSourceId}
-          AND ${isSale}
-          ${r.from ? Prisma.sql`AND d."dateTime" >= ${r.from} AND d."dateTime" < ${r.to}` : Prisma.empty}
-      `),
+    const [cur, prev] = await Promise.all([
+      this.aggregateFacts(tenantId, dataSourceId, r.from, r.to),
+      r.prevFrom && r.prevTo
+        ? this.aggregateFacts(tenantId, dataSourceId, r.prevFrom, r.prevTo)
+        : Promise.resolve(null),
     ]);
-    const cur = rows[0];
-    const itemsSoldRaw = itemsRows[0]?.items_sold ?? 0;
-    const cogsRaw = itemsRows[0]?.cogs ?? 0;
-
-    let prev: KpiRow | null = null;
-    let prevCogsRaw: number | string | null = null;
-    if (r.prevFrom && r.prevTo) {
-      const [prevRows, prevItemsRows] = await Promise.all([
-        this.prisma.$queryRaw<KpiRow[]>(Prisma.sql`
-        SELECT
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isSale}), 0) AS revenue,
-          COUNT(*) FILTER (WHERE ${isSale}) AS orders_count,
-          COUNT(DISTINCT d."partnerId") FILTER (WHERE ${isSale} AND d."partnerId" IS NOT NULL AND d."partnerId" > 0) AS unique_customers,
-          0::numeric AS items_sold,
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isReturn}), 0) AS returns_sum,
-          0::numeric AS retail_revenue,
-          0::bigint  AS retail_orders,
-          0::numeric AS wholesale_revenue,
-          0::bigint  AS wholesale_orders
-        FROM mirror_documents d
-        WHERE d."tenantId" = ${tenantId}
-          AND d."dataSourceId" = ${dataSourceId}
-          AND d."dateTime" >= ${r.prevFrom}
-          AND d."dateTime" < ${r.prevTo}
-      `),
-        this.prisma.$queryRaw<{ cogs: number | string | null }[]>(Prisma.sql`
-          SELECT COALESCE(SUM(i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0)), 0) AS cogs
-          FROM mirror_document_items i
-          JOIN mirror_documents d
-            ON d."tenantId" = i."tenantId"
-            AND d."dataSourceId" = i."dataSourceId"
-            AND d."externalId" = i."externalDocId"
-          LEFT JOIN mirror_goods g
-            ON g."tenantId" = i."tenantId"
-            AND g."dataSourceId" = i."dataSourceId"
-            AND g."externalId"::bigint = i."externalGoodId"
-          WHERE i."tenantId" = ${tenantId}
-            AND i."dataSourceId" = ${dataSourceId}
-            AND ${isSale}
-            AND d."dateTime" >= ${r.prevFrom}
-            AND d."dateTime" < ${r.prevTo}
-        `),
-      ]);
-      prev = prevRows[0] ?? null;
-      prevCogsRaw = prevItemsRows[0]?.cogs ?? 0;
-    }
 
     const revenue = Number(cur?.revenue ?? 0);
     const ordersCount = Number(cur?.orders_count ?? 0);
     const avgCheck = ordersCount > 0 ? revenue / ordersCount : 0;
     const uniqueCustomers = Number(cur?.unique_customers ?? 0);
-    const itemsSold = Number(itemsSoldRaw);
+    const itemsSold = Number(cur?.items_sold ?? 0);
     const returnsSum = Number(cur?.returns_sum ?? 0);
-    const cogs = Number(cogsRaw);
+    const cogs = Number(cur?.cogs ?? 0);
     const grossProfit = revenue - cogs;
     const marginPct = revenue > 0 ? (grossProfit / revenue) * 100 : null;
 
@@ -208,7 +115,7 @@ export class DashboardService {
     const prevOrders = prev ? Number(prev.orders_count ?? 0) : null;
     const prevAvg = prev && prevOrders! > 0 ? prevRevenue! / prevOrders! : prev ? 0 : null;
     const prevUnique = prev ? Number(prev.unique_customers ?? 0) : null;
-    const prevCogs = prev ? Number(prevCogsRaw ?? 0) : null;
+    const prevCogs = prev ? Number(prev.cogs ?? 0) : null;
     const prevGrossProfit = prev ? (prevRevenue ?? 0) - (prevCogs ?? 0) : null;
     const prevMarginPct =
       prev && prevRevenue && prevRevenue > 0
@@ -242,6 +149,34 @@ export class DashboardService {
     };
   }
 
+  /** Усі KPI за діапазон — один прохід по вузькій таблиці sales_facts. */
+  private async aggregateFacts(
+    tenantId: string,
+    dataSourceId: string,
+    from: Date,
+    to: Date,
+  ): Promise<KpiRow | null> {
+    const rows = await this.prisma.$queryRaw<KpiRow[]>(Prisma.sql`
+      SELECT
+        COALESCE(SUM("docSum") FILTER (WHERE kind <> 'RETURN'), 0) AS revenue,
+        COUNT(*) FILTER (WHERE kind <> 'RETURN') AS orders_count,
+        COUNT(DISTINCT "partnerExternalId") FILTER (WHERE kind <> 'RETURN' AND "partnerExternalId" > 0) AS unique_customers,
+        COALESCE(SUM("itemsQty") FILTER (WHERE kind <> 'RETURN'), 0) AS items_sold,
+        COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETURN'), 0) AS returns_sum,
+        COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETAIL'), 0) AS retail_revenue,
+        COUNT(*) FILTER (WHERE kind = 'RETAIL') AS retail_orders,
+        COALESCE(SUM("docSum") FILTER (WHERE kind = 'WHOLESALE'), 0) AS wholesale_revenue,
+        COUNT(*) FILTER (WHERE kind = 'WHOLESALE') AS wholesale_orders,
+        COALESCE(SUM(cogs) FILTER (WHERE kind <> 'RETURN'), 0) AS cogs
+      FROM sales_facts
+      WHERE "tenantId" = ${tenantId}
+        AND "dataSourceId" = ${dataSourceId}
+        AND "dateTime" >= ${from}
+        AND "dateTime" < ${to}
+    `);
+    return rows[0] ?? null;
+  }
+
   async timeline(
     tenantId: string,
     dataSourceId: string,
@@ -249,7 +184,6 @@ export class DashboardService {
     range?: PeriodRange,
   ): Promise<RevenueTimelineResponse> {
     const r = range ?? this.resolveRange(period);
-    const isSale = saleDocPredicateSql('d');
     const truncUnit =
       r.bucket === 'hour'
         ? 'hour'
@@ -264,15 +198,15 @@ export class DashboardService {
 
     const rows = await this.prisma.$queryRaw<TimelineRow[]>(Prisma.sql`
       SELECT
-        date_trunc(${truncUnit}, d."dateTime")::timestamp AS bucket_date,
-        COALESCE(SUM(d."docSum"), 0) AS revenue,
+        date_trunc(${truncUnit}, "dateTime")::timestamp AS bucket_date,
+        COALESCE(SUM("docSum"), 0) AS revenue,
         COUNT(*) AS orders_count
-      FROM mirror_documents d
-      WHERE d."tenantId" = ${tenantId}
-        AND d."dataSourceId" = ${dataSourceId}
-        AND ${isSale}
-        AND d."dateTime" >= ${from}
-        AND d."dateTime" < ${to}
+      FROM sales_facts
+      WHERE "tenantId" = ${tenantId}
+        AND "dataSourceId" = ${dataSourceId}
+        AND kind <> 'RETURN'
+        AND "dateTime" >= ${from}
+        AND "dateTime" < ${to}
       GROUP BY 1
       ORDER BY 1 ASC
     `);
@@ -333,51 +267,33 @@ export class DashboardService {
     range: PeriodRange,
     limit = 10,
   ): Promise<TopCustomerDto[]> {
-    const isSale = saleDocPredicateSql('d');
-    const dateFilter = range.from
-      ? Prisma.sql`AND d."dateTime" >= ${range.from} AND d."dateTime" < ${range.to}`
-      : Prisma.empty;
-
+    // Спочатку агрегація + LIMIT по фактах, і лише потім JOIN на 10 партнерів.
     const rows = await this.prisma.$queryRaw<TopCustomerRow[]>(Prisma.sql`
-      WITH doc_cogs AS (
-        SELECT d."externalId" AS ext_doc_id, SUM(i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0)) AS cogs
-        FROM mirror_document_items i
-        JOIN mirror_documents d
-          ON d."tenantId" = i."tenantId"
-          AND d."dataSourceId" = i."dataSourceId"
-          AND d."externalId" = i."externalDocId"
-        LEFT JOIN mirror_goods g
-          ON g."tenantId" = i."tenantId"
-          AND g."dataSourceId" = i."dataSourceId"
-          AND g."externalId"::bigint = i."externalGoodId"
-        WHERE i."tenantId" = ${tenantId}
-          AND i."dataSourceId" = ${dataSourceId}
-          AND ${isSale}
-          ${dateFilter}
-        GROUP BY d."externalId"
+      WITH top AS (
+        SELECT
+          "partnerExternalId" AS partner_id,
+          COUNT(*) AS orders_count,
+          COALESCE(SUM("docSum"), 0) AS revenue,
+          COALESCE(SUM(cogs), 0) AS cogs
+        FROM sales_facts
+        WHERE "tenantId" = ${tenantId}
+          AND "dataSourceId" = ${dataSourceId}
+          AND kind <> 'RETURN'
+          AND "partnerExternalId" > 0
+          AND "dateTime" >= ${range.from}
+          AND "dateTime" < ${range.to}
+        GROUP BY "partnerExternalId"
+        ORDER BY revenue DESC
+        LIMIT ${limit}
       )
-      SELECT
-        d."partnerId" AS partner_id,
-        p."displayName" AS display_name,
-        p."cardNumber" AS card_number,
-        COUNT(*) AS orders_count,
-        COALESCE(SUM(d."docSum"), 0) AS revenue,
-        COALESCE(SUM(dc.cogs), 0) AS cogs
-      FROM mirror_documents d
+      SELECT t.partner_id, p."displayName" AS display_name, p."cardNumber" AS card_number,
+             t.orders_count, t.revenue, t.cogs
+      FROM top t
       LEFT JOIN mirror_partners p
-        ON p."tenantId" = d."tenantId"
-        AND p."dataSourceId" = d."dataSourceId"
-        AND p."externalId" = d."partnerId"
-      LEFT JOIN doc_cogs dc ON dc.ext_doc_id = d."externalId"
-      WHERE d."tenantId" = ${tenantId}
-        AND d."dataSourceId" = ${dataSourceId}
-        AND ${isSale}
-        AND d."partnerId" IS NOT NULL
-        AND d."partnerId" > 0
-        ${dateFilter}
-      GROUP BY d."partnerId", p."displayName", p."cardNumber"
-      ORDER BY revenue DESC
-      LIMIT ${limit}
+        ON p."tenantId" = ${tenantId}
+        AND p."dataSourceId" = ${dataSourceId}
+        AND p."externalId" = t.partner_id
+      ORDER BY t.revenue DESC
     `);
 
     return rows.map((r) => {
@@ -403,35 +319,30 @@ export class DashboardService {
     range: PeriodRange,
     limit = 10,
   ): Promise<TopProductDto[]> {
-    const isSale = saleDocPredicateSql('d');
-    const dateFilter = range.from
-      ? Prisma.sql`AND d."dateTime" >= ${range.from} AND d."dateTime" < ${range.to}`
-      : Prisma.empty;
-
     const rows = await this.prisma.$queryRaw<TopProductRow[]>(Prisma.sql`
-      SELECT
-        i."externalGoodId"::text AS good_id,
-        g.name AS name,
-        g.code AS code,
-        COALESCE(SUM(i.qtty), 0) AS qtty,
-        COALESCE(SUM(i.sum), 0) AS revenue,
-        COALESCE(SUM(i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0)), 0) AS cogs
-      FROM mirror_document_items i
-      JOIN mirror_documents d
-        ON d."tenantId" = i."tenantId"
-        AND d."dataSourceId" = i."dataSourceId"
-        AND d."externalId" = i."externalDocId"
+      WITH top AS (
+        SELECT
+          "goodExternalId" AS good_id,
+          COALESCE(SUM(qtty), 0) AS qtty,
+          COALESCE(SUM(revenue), 0) AS revenue,
+          COALESCE(SUM(cogs), 0) AS cogs
+        FROM sales_item_facts
+        WHERE "tenantId" = ${tenantId}
+          AND "dataSourceId" = ${dataSourceId}
+          AND "dateTime" >= ${range.from}
+          AND "dateTime" < ${range.to}
+        GROUP BY "goodExternalId"
+        ORDER BY revenue DESC
+        LIMIT ${limit}
+      )
+      SELECT t.good_id::text AS good_id, g.name AS name, g.code AS code,
+             t.qtty, t.revenue, t.cogs
+      FROM top t
       LEFT JOIN mirror_goods g
-        ON g."tenantId" = i."tenantId"
-        AND g."dataSourceId" = i."dataSourceId"
-        AND g."externalId"::bigint = i."externalGoodId"
-      WHERE i."tenantId" = ${tenantId}
-        AND i."dataSourceId" = ${dataSourceId}
-        AND ${isSale}
-        ${dateFilter}
-      GROUP BY i."externalGoodId", g.name, g.code
-      ORDER BY revenue DESC
-      LIMIT ${limit}
+        ON g."tenantId" = ${tenantId}
+        AND g."dataSourceId" = ${dataSourceId}
+        AND g."externalId"::bigint = t.good_id
+      ORDER BY t.revenue DESC
     `);
 
     return rows.map((r) => {
@@ -465,12 +376,6 @@ export class DashboardService {
     const safePageSize = Math.min(200, Math.max(1, pageSize));
     const offset = (safePage - 1) * safePageSize;
 
-    const isSale = saleDocPredicateSql('d');
-    const isReturn = returnDocPredicateSql('d');
-    const dateFilter = range.from
-      ? Prisma.sql`AND d."dateTime" >= ${range.from} AND d."dateTime" < ${range.to}`
-      : Prisma.empty;
-
     interface Row {
       partner_id: number;
       customer_id: string | null;
@@ -481,70 +386,56 @@ export class DashboardService {
       returns_sum: number | string | null;
       cogs: number | string | null;
       last_purchase_at: Date | null;
-    }
-    interface CountRow {
-      total: bigint;
+      total_count: bigint;
     }
 
-    const [rows, totalRows] = await Promise.all([
-      this.prisma.$queryRaw<Row[]>(Prisma.sql`
-        WITH doc_cogs AS (
-          SELECT d."externalId" AS ext_doc_id, SUM(i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0)) AS cogs
-          FROM mirror_document_items i
-          JOIN mirror_documents d
-            ON d."tenantId" = i."tenantId"
-            AND d."dataSourceId" = i."dataSourceId"
-            AND d."externalId" = i."externalDocId"
-          LEFT JOIN mirror_goods g
-            ON g."tenantId" = i."tenantId"
-            AND g."dataSourceId" = i."dataSourceId"
-            AND g."externalId"::bigint = i."externalGoodId"
-          WHERE i."tenantId" = ${tenantId}
-            AND i."dataSourceId" = ${dataSourceId}
-            AND ${isSale}
-            ${dateFilter}
-          GROUP BY d."externalId"
-        )
+    const aggCte = Prisma.sql`
+      agg AS (
         SELECT
-          d."partnerId" AS partner_id,
-          p.id AS customer_id,
-          p."displayName" AS display_name,
-          p."cardNumber" AS card_number,
-          COUNT(*) FILTER (WHERE ${isSale}) AS orders_count,
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isSale}), 0) AS revenue,
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isReturn}), 0) AS returns_sum,
-          COALESCE(SUM(dc.cogs) FILTER (WHERE ${isSale}), 0) AS cogs,
-          MAX(d."dateTime") FILTER (WHERE ${isSale}) AS last_purchase_at
-        FROM mirror_documents d
-        LEFT JOIN mirror_partners p
-          ON p."tenantId" = d."tenantId"
-          AND p."dataSourceId" = d."dataSourceId"
-          AND p."externalId" = d."partnerId"
-        LEFT JOIN doc_cogs dc ON dc.ext_doc_id = d."externalId"
-        WHERE d."tenantId" = ${tenantId}
-          AND d."dataSourceId" = ${dataSourceId}
-          AND d."partnerId" IS NOT NULL
-          AND d."partnerId" > 0
-          ${dateFilter}
-        GROUP BY d."partnerId", p.id, p."displayName", p."cardNumber"
-        HAVING COUNT(*) FILTER (WHERE ${isSale}) > 0
+          "partnerExternalId" AS partner_id,
+          COUNT(*) FILTER (WHERE kind <> 'RETURN') AS orders_count,
+          COALESCE(SUM("docSum") FILTER (WHERE kind <> 'RETURN'), 0) AS revenue,
+          COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETURN'), 0) AS returns_sum,
+          COALESCE(SUM(cogs) FILTER (WHERE kind <> 'RETURN'), 0) AS cogs,
+          MAX("dateTime") FILTER (WHERE kind <> 'RETURN') AS last_purchase_at
+        FROM sales_facts
+        WHERE "tenantId" = ${tenantId}
+          AND "dataSourceId" = ${dataSourceId}
+          AND "partnerExternalId" > 0
+          AND "dateTime" >= ${range.from}
+          AND "dateTime" < ${range.to}
+        GROUP BY "partnerExternalId"
+        HAVING COUNT(*) FILTER (WHERE kind <> 'RETURN') > 0
+      )`;
+
+    const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
+      WITH ${aggCte},
+      page AS (
+        SELECT agg.*, COUNT(*) OVER() AS total_count
+        FROM agg
         ORDER BY revenue DESC
         LIMIT ${safePageSize} OFFSET ${offset}
-      `),
-      this.prisma.$queryRaw<CountRow[]>(Prisma.sql`
-        SELECT COUNT(*)::bigint AS total FROM (
-          SELECT d."partnerId"
-          FROM mirror_documents d
-          WHERE d."tenantId" = ${tenantId}
-            AND d."dataSourceId" = ${dataSourceId}
-            AND d."partnerId" IS NOT NULL
-            AND d."partnerId" > 0
-            AND ${isSale}
-            ${dateFilter}
-          GROUP BY d."partnerId"
-        ) t
-      `),
-    ]);
+      )
+      SELECT pg.partner_id, p.id AS customer_id, p."displayName" AS display_name,
+             p."cardNumber" AS card_number, pg.orders_count, pg.revenue, pg.returns_sum,
+             pg.cogs, pg.last_purchase_at, pg.total_count
+      FROM page pg
+      LEFT JOIN mirror_partners p
+        ON p."tenantId" = ${tenantId}
+        AND p."dataSourceId" = ${dataSourceId}
+        AND p."externalId" = pg.partner_id
+      ORDER BY pg.revenue DESC
+    `);
+
+    let total = 0;
+    if (rows.length > 0) {
+      total = Number(rows[0]?.total_count ?? 0);
+    } else if (offset > 0) {
+      const c = await this.prisma.$queryRaw<{ total: bigint }[]>(Prisma.sql`
+        WITH ${aggCte} SELECT COUNT(*)::bigint AS total FROM agg
+      `);
+      total = Number(c[0]?.total ?? 0);
+    }
 
     const items: DashboardCustomerRow[] = rows.map((r) => {
       const revenue = Number(r.revenue ?? 0);
@@ -573,7 +464,7 @@ export class DashboardService {
       to: range.to ? range.to.toISOString() : null,
       page: safePage,
       pageSize: safePageSize,
-      total: Number(totalRows[0]?.total ?? 0),
+      total,
       items,
     };
   }
@@ -589,11 +480,6 @@ export class DashboardService {
     const dataSourceId = await this.resolver.resolve(tenantId, sourceIdOverride);
     const range = this.resolveRange(period, override);
     const safeLimit = Math.min(500, Math.max(1, limit));
-
-    const isSale = saleDocPredicateSql('d');
-    const dateFilter = range.from
-      ? Prisma.sql`AND d."dateTime" >= ${range.from} AND d."dateTime" < ${range.to}`
-      : Prisma.empty;
 
     interface ItemRow {
       good_id: string;
@@ -611,31 +497,31 @@ export class DashboardService {
 
     const [itemRows, partnerRows] = await Promise.all([
       this.prisma.$queryRaw<ItemRow[]>(Prisma.sql`
-        SELECT
-          i."externalGoodId"::text AS good_id,
-          g.name AS name,
-          g.code AS code,
-          COALESCE(SUM(i.qtty), 0) AS qtty,
-          COALESCE(SUM(i.sum), 0) AS revenue,
-          COALESCE(SUM(i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0)), 0) AS cogs,
-          COUNT(DISTINCT d."externalId") AS orders_count
-        FROM mirror_document_items i
-        JOIN mirror_documents d
-          ON d."tenantId" = i."tenantId"
-          AND d."dataSourceId" = i."dataSourceId"
-          AND d."externalId" = i."externalDocId"
+        WITH top AS (
+          SELECT
+            "goodExternalId" AS good_id,
+            COALESCE(SUM(qtty), 0) AS qtty,
+            COALESCE(SUM(revenue), 0) AS revenue,
+            COALESCE(SUM(cogs), 0) AS cogs,
+            COUNT(DISTINCT "docExternalId") AS orders_count
+          FROM sales_item_facts
+          WHERE "tenantId" = ${tenantId}
+            AND "dataSourceId" = ${dataSourceId}
+            AND "partnerExternalId" = ${partnerId}
+            AND "dateTime" >= ${range.from}
+            AND "dateTime" < ${range.to}
+          GROUP BY "goodExternalId"
+          ORDER BY revenue DESC
+          LIMIT ${safeLimit}
+        )
+        SELECT t.good_id::text AS good_id, g.name AS name, g.code AS code,
+               t.qtty, t.revenue, t.cogs, t.orders_count
+        FROM top t
         LEFT JOIN mirror_goods g
-          ON g."tenantId" = i."tenantId"
-          AND g."dataSourceId" = i."dataSourceId"
-          AND g."externalId"::bigint = i."externalGoodId"
-        WHERE i."tenantId" = ${tenantId}
-          AND i."dataSourceId" = ${dataSourceId}
-          AND ${isSale}
-          AND d."partnerId" = ${partnerId}
-          ${dateFilter}
-        GROUP BY i."externalGoodId", g.name, g.code
-        ORDER BY revenue DESC
-        LIMIT ${safeLimit}
+          ON g."tenantId" = ${tenantId}
+          AND g."dataSourceId" = ${dataSourceId}
+          AND g."externalId"::bigint = t.good_id
+        ORDER BY t.revenue DESC
       `),
       this.prisma.$queryRaw<PartnerRow[]>(Prisma.sql`
         SELECT

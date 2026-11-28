@@ -514,6 +514,44 @@ model MirrorDocument {
   @@map("mirror_documents")
 }
 
+/// Факти продажів на рівні документа: kind = WHOLESALE | RETAIL | RETURN (вже з дедупом чек↔накладна).
+model SalesFact {
+  tenantId          String
+  dataSourceId      String
+  docExternalId     BigInt
+  partnerExternalId Int?
+  storeId           Int?
+  dateTime          DateTime
+  kind              String
+  docSum            Float    @default(0)
+  cogs              Float    @default(0)
+  itemsQty          Float    @default(0)
+
+  @@id([tenantId, dataSourceId, docExternalId])
+  @@index([tenantId, dataSourceId, dateTime])
+  @@index([tenantId, dataSourceId, partnerExternalId, dateTime])
+  @@map("sales_facts")
+}
+
+/// Факти продажів на рівні позиції (лише для зарахованих продажів).
+model SalesItemFact {
+  tenantId          String
+  dataSourceId      String
+  itemExternalId    BigInt
+  docExternalId     BigInt
+  partnerExternalId Int?
+  dateTime          DateTime
+  goodExternalId    BigInt
+  qtty              Float    @default(0)
+  revenue           Float    @default(0)
+  cogs              Float    @default(0)
+
+  @@id([tenantId, dataSourceId, itemExternalId])
+  @@index([tenantId, dataSourceId, dateTime])
+  @@index([tenantId, dataSourceId, partnerExternalId, dateTime])
+  @@map("sales_item_facts")
+}
+
 /// Денні агрегати по клієнтах для швидкого списку (перебудовується після синку).
 model CustomerDailyStat {
   tenantId          String

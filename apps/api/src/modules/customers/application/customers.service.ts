@@ -17,10 +17,6 @@ import type {
 import { PrismaService } from '@/prisma/prisma.module';
 import { DataSourceResolverService } from '../../shared/data-source-resolver.service';
 import { docTypeLabel } from '../../shared/unipro/doc-types';
-import {
-  returnDocPredicateSql,
-  saleDocPredicateSql,
-} from '../../shared/unipro/doc-sql';
 
 interface AggRow {
   partner_id: number;
@@ -142,7 +138,7 @@ export class CustomersService {
 
     let total: number;
     if (rows.length > 0) {
-      total = Number(rows[0].total_count);
+      total = Number(rows[0]?.total_count ?? 0);
     } else if (offset === 0) {
       total = 0;
     } else {
@@ -347,41 +343,20 @@ export class CustomersService {
     dataSourceId: string,
     externalId: number,
   ): Promise<CustomerStatsDto> {
-    const isSale = saleDocPredicateSql('d');
-    const isReturn = returnDocPredicateSql('d');
-
     const rows = await this.prisma.$queryRaw<AggRow[]>(Prisma.sql`
-      WITH doc_cogs AS (
-        SELECT d."externalId" AS ext_doc_id, SUM(i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0)) AS cogs
-        FROM mirror_document_items i
-        JOIN mirror_documents d
-          ON d."tenantId" = i."tenantId"
-          AND d."dataSourceId" = i."dataSourceId"
-          AND d."externalId" = i."externalDocId"
-        LEFT JOIN mirror_goods g
-          ON g."tenantId" = i."tenantId"
-          AND g."dataSourceId" = i."dataSourceId"
-          AND g."externalId"::bigint = i."externalGoodId"
-        WHERE i."tenantId" = ${tenantId}
-          AND i."dataSourceId" = ${dataSourceId}
-          AND d."partnerId" = ${externalId}
-          AND ${isSale}
-        GROUP BY d."externalId"
-      )
       SELECT
         ${externalId}::int AS partner_id,
-        COUNT(*) FILTER (WHERE ${isSale}) AS orders_count,
-        COALESCE(SUM(d."docSum") FILTER (WHERE ${isSale}), 0) AS sales_sum,
-        COALESCE(SUM(d."docSum") FILTER (WHERE ${isReturn}), 0) AS returns_sum,
-        COALESCE(SUM(dc.cogs) FILTER (WHERE ${isSale}), 0) AS cogs,
-        MIN(d."dateTime") FILTER (WHERE ${isSale}) AS first_at,
-        MAX(d."dateTime") FILTER (WHERE ${isSale}) AS last_at,
-        COUNT(DISTINCT d."storeId") FILTER (WHERE ${isSale}) AS unique_stores
-      FROM mirror_documents d
-      LEFT JOIN doc_cogs dc ON dc.ext_doc_id = d."externalId"
-      WHERE d."tenantId" = ${tenantId}
-        AND d."dataSourceId" = ${dataSourceId}
-        AND d."partnerId" = ${externalId}
+        COUNT(*) FILTER (WHERE kind <> 'RETURN') AS orders_count,
+        COALESCE(SUM("docSum") FILTER (WHERE kind <> 'RETURN'), 0) AS sales_sum,
+        COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETURN'), 0) AS returns_sum,
+        COALESCE(SUM(cogs) FILTER (WHERE kind <> 'RETURN'), 0) AS cogs,
+        MIN("dateTime") FILTER (WHERE kind <> 'RETURN') AS first_at,
+        MAX("dateTime") FILTER (WHERE kind <> 'RETURN') AS last_at,
+        COUNT(DISTINCT "storeId") FILTER (WHERE kind <> 'RETURN') AS unique_stores
+      FROM sales_facts
+      WHERE "tenantId" = ${tenantId}
+        AND "dataSourceId" = ${dataSourceId}
+        AND "partnerExternalId" = ${externalId}
     `);
     const r = rows[0];
     const ordersCount = Number(r?.orders_count ?? 0);
@@ -482,49 +457,21 @@ export class CustomersService {
 
     const { from, to } = this.resolveMonthlyRange(q.from, q.to, q.months ?? 12);
 
-    const isSale = saleDocPredicateSql('d');
-    const isReturn = returnDocPredicateSql('d');
-
     const rows = await this.prisma.$queryRaw<MonthlyRow[]>(Prisma.sql`
-      WITH doc_cogs AS (
-        SELECT d."externalId" AS ext_doc_id,
-               SUM(i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0)) AS cogs
-        FROM mirror_document_items i
-        JOIN mirror_documents d
-          ON d."tenantId" = i."tenantId"
-          AND d."dataSourceId" = i."dataSourceId"
-          AND d."externalId" = i."externalDocId"
-        LEFT JOIN mirror_goods g
-          ON g."tenantId" = i."tenantId"
-          AND g."dataSourceId" = i."dataSourceId"
-          AND g."externalId"::bigint = i."externalGoodId"
-        WHERE i."tenantId" = ${tenantId}
-          AND i."dataSourceId" = ${dataSourceId}
-          AND d."partnerId" = ${partner.externalId}
-          AND d."dateTime" >= ${from}
-          AND d."dateTime" < ${to}
-          AND ${isSale}
-        GROUP BY d."externalId"
-      )
       SELECT
-        DATE_TRUNC('month', d."dateTime") AS month,
-        COUNT(*) FILTER (WHERE ${isSale}) AS orders_count,
-        COALESCE(SUM(d."docSum") FILTER (WHERE ${isSale}), 0) AS sales_sum,
-        COALESCE(SUM(d."docSum") FILTER (WHERE ${isReturn}), 0) AS returns_sum,
-        COALESCE(SUM(dc.cogs) FILTER (WHERE ${isSale}), 0) AS cogs
-      FROM mirror_documents d
-      LEFT JOIN doc_cogs dc ON dc.ext_doc_id = d."externalId"
-      WHERE d."tenantId" = ${tenantId}
-        AND d."dataSourceId" = ${dataSourceId}
-        AND d."partnerId" = ${partner.externalId}
-        AND d."dateTime" >= ${from}
-        AND d."dateTime" < ${to}
-      GROUP BY DATE_TRUNC('month', d."dateTime")
-      HAVING (
-        COUNT(*) FILTER (WHERE ${isSale}) > 0
-        OR COALESCE(SUM(d."docSum") FILTER (WHERE ${isReturn}), 0) > 0
-      )
-      ORDER BY DATE_TRUNC('month', d."dateTime") ASC
+        DATE_TRUNC('month', "dateTime") AS month,
+        COUNT(*) FILTER (WHERE kind <> 'RETURN') AS orders_count,
+        COALESCE(SUM("docSum") FILTER (WHERE kind <> 'RETURN'), 0) AS sales_sum,
+        COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETURN'), 0) AS returns_sum,
+        COALESCE(SUM(cogs) FILTER (WHERE kind <> 'RETURN'), 0) AS cogs
+      FROM sales_facts
+      WHERE "tenantId" = ${tenantId}
+        AND "dataSourceId" = ${dataSourceId}
+        AND "partnerExternalId" = ${partner.externalId}
+        AND "dateTime" >= ${from}
+        AND "dateTime" < ${to}
+      GROUP BY 1
+      ORDER BY 1 ASC
     `);
 
     const months: CustomerMonthlyMetricDto[] = rows.map((r) => {
