@@ -67,9 +67,7 @@ export class CustomersService {
     const pageSize = Math.min(200, Math.max(1, q.pageSize ?? 25));
     const offset = (page - 1) * pageSize;
 
-    const isSale = saleDocPredicateSql('d');
-    const isReturn = returnDocPredicateSql('d');
-    const dateOn = this.buildDateOnSql(q.from, q.to);
+    const dateOn = this.buildStatsDateOnSql(q.from, q.to);
 
     const filters: Prisma.Sql[] = [
       Prisma.sql`p."tenantId" = ${tenantId}`,
@@ -91,43 +89,30 @@ export class CustomersService {
       ? Prisma.sql`WHERE sales_sum > 0`
       : Prisma.empty;
 
-    const rows = await this.prisma.$queryRaw<ListRow[]>(Prisma.sql`
-      WITH doc_cogs AS (
-        SELECT d."externalId" AS ext_doc_id, SUM(i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0)) AS cogs
-        FROM mirror_document_items i
-        JOIN mirror_documents d
-          ON d."tenantId" = i."tenantId"
-          AND d."dataSourceId" = i."dataSourceId"
-          AND d."externalId" = i."externalDocId"
-        LEFT JOIN mirror_goods g
-          ON g."tenantId" = i."tenantId"
-          AND g."dataSourceId" = i."dataSourceId"
-          AND g."externalId"::bigint = i."externalGoodId"
-        WHERE i."tenantId" = ${tenantId}
-          AND i."dataSourceId" = ${dataSourceId}
-          AND ${isSale}
-          ${dateOn}
-        GROUP BY d."externalId"
-      ),
+    // Агрегати читаємо з попередньо порахованої customer_daily_stats
+    // (див. CustomerStatsService) — без сканування документів/позицій.
+    const aggCte = Prisma.sql`
       agg AS (
         SELECT
           p.id AS partner_pk,
-          COUNT(d.id) FILTER (WHERE ${isSale}) AS orders_count,
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isSale}), 0) AS sales_sum,
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isReturn}), 0) AS returns_sum,
-          COALESCE(SUM(dc.cogs) FILTER (WHERE ${isSale}), 0) AS cogs,
-          MIN(d."dateTime") FILTER (WHERE ${isSale}) AS first_at,
-          MAX(d."dateTime") FILTER (WHERE ${isSale}) AS last_at
+          COALESCE(SUM(s."ordersCount"), 0) AS orders_count,
+          COALESCE(SUM(s."salesSum"), 0) AS sales_sum,
+          COALESCE(SUM(s."returnsSum"), 0) AS returns_sum,
+          COALESCE(SUM(s.cogs), 0) AS cogs,
+          MIN(s."firstSaleAt") AS first_at,
+          MAX(s."lastSaleAt") AS last_at
         FROM mirror_partners p
-        LEFT JOIN mirror_documents d
-          ON d."tenantId" = p."tenantId"
-          AND d."dataSourceId" = p."dataSourceId"
-          AND d."partnerId" = p."externalId"
+        LEFT JOIN customer_daily_stats s
+          ON s."tenantId" = p."tenantId"
+          AND s."dataSourceId" = p."dataSourceId"
+          AND s."partnerExternalId" = p."externalId"
           ${dateOn}
-        LEFT JOIN doc_cogs dc ON dc.ext_doc_id = d."externalId"
         ${whereSql}
         GROUP BY p.id
-      )
+      )`;
+
+    const rows = await this.prisma.$queryRaw<(ListRow & { total_count: bigint })[]>(Prisma.sql`
+      WITH ${aggCte}
       SELECT
         p.id,
         p."externalId" AS external_id,
@@ -142,7 +127,8 @@ export class CustomersService {
         a.returns_sum,
         a.cogs,
         a.first_at,
-        a.last_at
+        a.last_at,
+        COUNT(*) OVER() AS total_count
       FROM agg a
       JOIN mirror_partners p ON p.id = a.partner_pk
       LEFT JOIN mirror_partner_groups g
@@ -154,23 +140,19 @@ export class CustomersService {
       LIMIT ${pageSize} OFFSET ${offset}
     `);
 
-    const totalRows = await this.prisma.$queryRaw<{ total: bigint }[]>(Prisma.sql`
-      WITH agg AS (
-        SELECT
-          p.id AS partner_pk,
-          COALESCE(SUM(d."docSum") FILTER (WHERE ${isSale}), 0) AS sales_sum
-        FROM mirror_partners p
-        LEFT JOIN mirror_documents d
-          ON d."tenantId" = p."tenantId"
-          AND d."dataSourceId" = p."dataSourceId"
-          AND d."partnerId" = p."externalId"
-          ${dateOn}
-        ${whereSql}
-        GROUP BY p.id
-      )
-      SELECT COUNT(*)::bigint AS total FROM agg ${havingSql}
-    `);
-    const total = Number(totalRows[0]?.total ?? 0);
+    let total: number;
+    if (rows.length > 0) {
+      total = Number(rows[0].total_count);
+    } else if (offset === 0) {
+      total = 0;
+    } else {
+      // Сторінка за межами результатів — окремо порахувати загальну кількість.
+      const totalRows = await this.prisma.$queryRaw<{ total: bigint }[]>(Prisma.sql`
+        WITH ${aggCte}
+        SELECT COUNT(*)::bigint AS total FROM agg a ${havingSql}
+      `);
+      total = Number(totalRows[0]?.total ?? 0);
+    }
 
     const items: CustomerListItemDto[] = rows.map((r) => this.mapListRow(r));
 
@@ -572,12 +554,13 @@ export class CustomersService {
   // Helpers
   // -------------------------------------------------------------------------
 
-  private buildDateOnSql(from?: string, to?: string): Prisma.Sql {
+  /** Діапазон днів для customer_daily_stats (UTC-дні, to — включно). */
+  private buildStatsDateOnSql(from?: string, to?: string): Prisma.Sql {
     const parts: Prisma.Sql[] = [];
     const fromDate = parseDateInput(from);
     const toDate = parseDateInput(to, /* exclusiveEnd */ true);
-    if (fromDate) parts.push(Prisma.sql`d."dateTime" >= ${fromDate}`);
-    if (toDate) parts.push(Prisma.sql`d."dateTime" < ${toDate}`);
+    if (fromDate) parts.push(Prisma.sql`s."day" >= ${fromDate}::date`);
+    if (toDate) parts.push(Prisma.sql`s."day" < ${toDate}::date`);
     if (!parts.length) return Prisma.empty;
     return Prisma.sql`AND ${Prisma.join(parts, ' AND ')}`;
   }

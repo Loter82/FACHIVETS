@@ -514,6 +514,24 @@ model MirrorDocument {
   @@map("mirror_documents")
 }
 
+/// Денні агрегати по клієнтах для швидкого списку (перебудовується після синку).
+model CustomerDailyStat {
+  tenantId          String
+  dataSourceId      String
+  partnerExternalId Int
+  day               DateTime @db.Date
+  ordersCount       Int      @default(0)
+  salesSum          Float    @default(0)
+  returnsSum        Float    @default(0)
+  cogs              Float    @default(0)
+  firstSaleAt       DateTime?
+  lastSaleAt        DateTime?
+
+  @@id([tenantId, dataSourceId, partnerExternalId, day])
+  @@index([tenantId, dataSourceId, day])
+  @@map("customer_daily_stats")
+}
+
 /// Дзеркало uniDocGoods.
 model MirrorDocumentItem {
   id             String   @id @default(cuid())
