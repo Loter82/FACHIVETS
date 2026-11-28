@@ -75,6 +75,8 @@ export class SalesFactsService implements OnApplicationBootstrap {
     // Усе в одній транзакції: читачі бачать або старий, або новий зріз (MVCC).
     await this.prisma.$transaction(
       async (tx) => {
+        // Ліміт statement_timeout на рівні ролі/пулера ріже довгі INSERT…SELECT.
+        await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = 0`);
         await tx.$executeRaw(Prisma.sql`
           DELETE FROM sales_item_facts WHERE "tenantId" = ${tenantId} AND "dataSourceId" = ${dataSourceId}`);
         await tx.$executeRaw(Prisma.sql`
