@@ -5,6 +5,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-re
 import type { DashboardPeriod, DashboardRangeOverride } from '@unipro-crm/shared-types';
 import { dashboardApi } from '../api';
 import { fmt } from '@/shared/lib/format';
+import { profitColor, signedProfit } from '@/shared/lib/profit';
 
 interface Props {
   open: boolean;
@@ -197,8 +198,8 @@ export function CustomersBreakdownModal({ open, period, periodLabel, range, onCl
                 <div className="text-sm font-semibold tabular-nums text-primary">
                   {fmt.money(c.netRevenue)}
                 </div>
-                <div className="text-[10px] text-emerald-600 tabular-nums">
-                  +{fmt.money(c.grossProfit)}
+                <div className={`text-[10px] ${profitColor(c.grossProfit)} tabular-nums`}>
+                  {signedProfit(c.grossProfit)}
                   {c.marginPct !== null && (
                     <span className="ml-1 text-base-content/40">({c.marginPct.toFixed(1)}%)</span>
                   )}
@@ -257,7 +258,7 @@ export function CustomersBreakdownModal({ open, period, periodLabel, range, onCl
                   </div>
                 )}
               </td>
-              <td className="text-right tabular-nums text-sm font-semibold text-emerald-600">
+              <td className={`text-right tabular-nums text-sm font-semibold ${profitColor(c.grossProfit)}`}>
                 {fmt.money(c.grossProfit)}
               </td>
               <td className="text-right tabular-nums text-xs text-base-content/60">
@@ -301,6 +302,7 @@ export function CustomersBreakdownModal({ open, period, periodLabel, range, onCl
           <Stat
             label="Прибуток"
             value={fmt.money(itemsQ.data.totalGrossProfit)}
+            valueClass={profitColor(itemsQ.data.totalGrossProfit, '')}
             sublabel={itemsQ.data.totalMarginPct !== null ? itemsQ.data.totalMarginPct.toFixed(1) + '%' : undefined}
           />
           <Stat label="Кількість" value={fmt.num(itemsQ.data.totalQtty, 2)} />
@@ -325,8 +327,8 @@ export function CustomersBreakdownModal({ open, period, periodLabel, range, onCl
               </div>
               <div className="shrink-0 text-right">
                 <div className="text-sm font-semibold tabular-nums">{fmt.money(it.revenue)}</div>
-                <div className="text-[10px] text-emerald-600 tabular-nums">
-                  +{fmt.money(it.grossProfit)}
+                <div className={`text-[10px] ${profitColor(it.grossProfit)} tabular-nums`}>
+                  {signedProfit(it.grossProfit)}
                 </div>
               </div>
             </li>
@@ -360,7 +362,7 @@ export function CustomersBreakdownModal({ open, period, periodLabel, range, onCl
                 <td className="text-right tabular-nums text-sm font-semibold">
                   {fmt.money(it.revenue)}
                 </td>
-                <td className="text-right tabular-nums text-sm font-semibold text-emerald-600">
+                <td className={`text-right tabular-nums text-sm font-semibold ${profitColor(it.grossProfit)}`}>
                   {fmt.money(it.grossProfit)}
                 </td>
                 <td className="text-right tabular-nums text-xs text-base-content/60">
@@ -375,11 +377,21 @@ export function CustomersBreakdownModal({ open, period, periodLabel, range, onCl
   }
 }
 
-function Stat({ label, value, sublabel }: { label: string; value: string; sublabel?: string }) {
+function Stat({
+  label,
+  value,
+  sublabel,
+  valueClass = '',
+}: {
+  label: string;
+  value: string;
+  sublabel?: string;
+  valueClass?: string;
+}) {
   return (
     <div>
       <div className="text-[10px] uppercase tracking-wider text-base-content/40">{label}</div>
-      <div className="mt-0.5 text-sm font-bold tabular-nums sm:text-lg">{value}</div>
+      <div className={`mt-0.5 text-sm font-bold tabular-nums sm:text-lg ${valueClass}`}>{value}</div>
       {sublabel && (
         <div className="text-[10px] text-base-content/50 tabular-nums">{sublabel}</div>
       )}

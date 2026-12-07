@@ -6,6 +6,7 @@ import type { CustomerMonthlyMetricDto, CustomerOrderDto } from '@unipro-crm/sha
 import { customersApi } from './api';
 import { OrderDetailsModal } from './OrderDetailsModal';
 import { fmt } from '@/shared/lib/format';
+import { profitColor, signedProfit } from '@/shared/lib/profit';
 
 export function CustomerProfilePage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -131,7 +132,7 @@ export function CustomerProfilePage() {
           label="Прибуток"
           value={fmt.money(s.grossProfit)}
           hint={`собівартість ${fmt.money(s.cogs)}${s.marginPct !== null ? ` · маржа ${s.marginPct.toFixed(1)}%` : ''}`}
-          accent="emerald"
+          accent={s.grossProfit < 0 ? 'rose' : 'emerald'}
         />
         <Kpi label="Чеків" value={fmt.num(s.ordersCount)} hint={`в ${s.uniqueStores} магазині`} />
         <Kpi
@@ -289,13 +290,13 @@ export function CustomerProfilePage() {
   );
 }
 
-function Kpi({ label, value, hint, accent }: { label: string; value: string; hint?: string; accent?: 'emerald' }) {
+function Kpi({ label, value, hint, accent }: { label: string; value: string; hint?: string; accent?: 'emerald' | 'rose' }) {
   return (
     <div className="card-elevated p-4 md:p-5">
       <div className="mb-1.5 text-[11px] font-medium text-base-content/50 md:mb-2 md:text-xs">{label}</div>
       <div
         className={`text-lg font-bold tabular-nums tracking-tight md:text-2xl ${
-          accent === 'emerald' ? 'text-emerald-600' : ''
+          accent === 'emerald' ? 'text-emerald-600' : accent === 'rose' ? 'text-rose-600' : ''
         }`}
       >
         {value}
@@ -374,7 +375,7 @@ function MonthlyDynamicsSection({ customerId }: { customerId: string }) {
           {/* Summary strip */}
           <div className="grid grid-cols-2 gap-3 border-t border-base-200 px-4 py-3 md:grid-cols-4 md:px-5">
             <SmallStat label="Виторг за період" value={fmt.money(totalNet)} />
-            <SmallStat label="Прибуток за період" value={fmt.money(totalProfit)} accent="emerald" />
+            <SmallStat label="Прибуток за період" value={fmt.money(totalProfit)} accent={totalProfit < 0 ? 'rose' : 'emerald'} />
             <SmallStat label="Чеків за період" value={fmt.num(totalOrders)} />
             <SmallStat
               label={trendUp ? 'Тренд виторгу' : 'Тренд виторгу'}
@@ -440,7 +441,7 @@ function MonthlyDynamicsSection({ customerId }: { customerId: string }) {
                     <td className="text-right tabular-nums text-xs">{fmt.money(m.salesSum)}</td>
                     <td className="text-right tabular-nums text-xs text-base-content/50">{m.returnsSum > 0 ? fmt.money(m.returnsSum) : '—'}</td>
                     <td className="text-right tabular-nums text-xs font-semibold">{fmt.money(m.netRevenue)}</td>
-                    <td className="text-right tabular-nums text-xs text-emerald-600">{fmt.money(m.grossProfit)}</td>
+                    <td className={`text-right tabular-nums text-xs ${profitColor(m.grossProfit)}`}>{fmt.money(m.grossProfit)}</td>
                     <td className="text-right tabular-nums text-xs text-base-content/60">
                       {m.marginPct !== null ? m.marginPct.toFixed(1) + '%' : '—'}
                     </td>
@@ -463,8 +464,8 @@ function MonthlyDynamicsSection({ customerId }: { customerId: string }) {
                 </div>
                 <div className="text-right">
                   <div className="text-xs font-semibold tabular-nums">{fmt.money(m.netRevenue)}</div>
-                  <div className="text-[10px] tabular-nums text-emerald-600">
-                    +{fmt.money(m.grossProfit)}{m.marginPct !== null && (
+                  <div className={`text-[10px] tabular-nums ${profitColor(m.grossProfit)}`}>
+                    {signedProfit(m.grossProfit)}{m.marginPct !== null && (
                       <span className="ml-1 text-base-content/40">({m.marginPct.toFixed(1)}%)</span>
                     )}
                   </div>

@@ -15,6 +15,7 @@ import type {
 } from '@unipro-crm/shared-types';
 import { OrderDetailsModal } from '@/features/customers/OrderDetailsModal';
 import { fmt } from '@/shared/lib/format';
+import { profitColor } from '@/shared/lib/profit';
 import { stockApi } from './api';
 
 const PERIODS: Array<{ value: StockCardPeriod; label: string }> = [
@@ -188,10 +189,11 @@ function Summary({ data }: { data: StockGoodCardDto }) {
     <div className="grid grid-cols-2 gap-2 px-4 py-3 md:grid-cols-3 md:px-5">
       <Stat label="Продано" value={`${fmt.num(s.soldQtty, 2)} ${data.good.unit ?? ''}`} />
       <Stat label="Виторг" value={fmt.money(s.revenue)} />
-      <Stat label="Маржа (зараз)" value={fmt.money(s.margin)} hint={marginPct(s.margin, s.revenue)} />
+      <Stat label="Маржа (зараз)" value={fmt.money(s.margin)} hint={marginPct(s.margin, s.revenue)} valueClass={profitColor(s.margin, '')} />
       <Stat
         label="Маржа за середньою"
         value={s.marginAvg === null ? 'рахується…' : fmt.money(s.marginAvg)}
+        valueClass={profitColor(s.marginAvg, '')}
         hint={
           s.marginAvg === null
             ? undefined
@@ -216,11 +218,21 @@ function Summary({ data }: { data: StockGoodCardDto }) {
 const marginPct = (margin: number, revenue: number): string | undefined =>
   revenue > 0 ? `${fmt.num((margin / revenue) * 100, 2)}% від виторгу` : undefined;
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Stat({
+  label,
+  value,
+  hint,
+  valueClass = '',
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  valueClass?: string;
+}) {
   return (
     <div className="rounded-xl bg-base-200/40 px-3 py-2">
       <div className="text-[11px] text-base-content/50">{label}</div>
-      <div className="text-sm font-semibold tabular-nums">{value}</div>
+      <div className={`text-sm font-semibold tabular-nums ${valueClass}`}>{value}</div>
       {hint && <div className="text-[11px] text-base-content/50">{hint}</div>}
     </div>
   );

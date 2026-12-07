@@ -11,6 +11,7 @@ import type {
   TopProductDto,
 } from '@unipro-crm/shared-types';
 import { fmt } from '@/shared/lib/format';
+import { profitColor, signedProfit } from '@/shared/lib/profit';
 
 /* ─────────────────── Public API ─────────────────── */
 
@@ -936,7 +937,7 @@ function TopCustomersCard({
                     {c.displayName}
                   </div>
                   <div className="mt-0.5 truncate font-mono text-[11px] text-neutral-500">
-                    {fmt.num(c.ordersCount)} прод. · +{fmt.money(c.grossProfit)}
+                    {fmt.num(c.ordersCount)} прод. · <span className={profitColor(c.grossProfit, '')}>{signedProfit(c.grossProfit)}</span>
                     {c.marginPct !== null && (
                       <> · {c.marginPct.toFixed(0)}%</>
                     )}
@@ -1021,8 +1022,8 @@ function TopProductsCard({
                     <div className="font-mono text-sm font-bold tabular-nums text-neutral-900">
                       {fmt.money(p.revenue)}
                     </div>
-                    <div className="font-mono text-[11px] tabular-nums text-emerald-700">
-                      +{fmt.money(p.grossProfit)}
+                    <div className={`font-mono text-[11px] tabular-nums ${profitColor(p.grossProfit, 'text-emerald-700')}`}>
+                      {signedProfit(p.grossProfit)}
                     </div>
                   </div>
                 </div>

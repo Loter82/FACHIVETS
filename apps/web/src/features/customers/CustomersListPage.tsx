@@ -5,6 +5,7 @@ import { Search, X, ChevronLeft, ChevronRight, SlidersHorizontal, CalendarRange 
 import type { CustomerSort } from '@unipro-crm/shared-types';
 import { customersApi } from './api';
 import { fmt } from '@/shared/lib/format';
+import { profitColor, signedProfit } from '@/shared/lib/profit';
 
 const SORT_OPTIONS: Array<{ value: CustomerSort; label: string }> = [
   { value: 'revenue', label: 'За виторгом' },
@@ -238,8 +239,8 @@ export function CustomersListPage() {
                     </div>
                     <div className="shrink-0 text-right">
                       <div className="text-sm font-semibold tabular-nums">{fmt.money(c.netRevenue)}</div>
-                      <div className="text-[10px] text-emerald-600 tabular-nums">
-                        +{fmt.money(c.grossProfit)}
+                      <div className={`text-[10px] ${profitColor(c.grossProfit)} tabular-nums`}>
+                        {signedProfit(c.grossProfit)}
                         {c.marginPct !== null && (
                           <span className="ml-1 text-base-content/40">({c.marginPct.toFixed(1)}%)</span>
                         )}
@@ -325,7 +326,7 @@ export function CustomersListPage() {
                     <td className="text-right tabular-nums text-sm font-semibold">
                       {fmt.money(c.netRevenue)}
                     </td>
-                    <td className="text-right tabular-nums text-sm font-semibold text-emerald-600">
+                    <td className={`text-right tabular-nums text-sm font-semibold ${profitColor(c.grossProfit)}`}>
                       {fmt.money(c.grossProfit)}
                     </td>
                     <td className="text-right tabular-nums text-xs text-base-content/60">
