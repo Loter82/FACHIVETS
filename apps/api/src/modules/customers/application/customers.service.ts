@@ -8,7 +8,6 @@ import type {
   CustomerMonthlyResponse,
   CustomerOrderDetailsDto,
   CustomerOrderDto,
-  CustomerOrderItemDto,
   CustomerOrdersResponse,
   CustomerProfileDto,
   CustomerSort,
@@ -16,6 +15,7 @@ import type {
 } from '@unipro-crm/shared-types';
 import { PrismaService } from '@/prisma/prisma.module';
 import { DataSourceResolverService } from '../../shared/data-source-resolver.service';
+import { buildOrderDetails } from '../../shared/order-details';
 import { docTypeLabel } from '../../shared/unipro/doc-types';
 
 interface AggRow {
@@ -283,59 +283,7 @@ export class CustomersService {
     });
     if (!doc) throw new NotFoundException('Документ не знайдено');
 
-    const [rows, store] = await Promise.all([
-      this.prisma.mirrorDocumentItem.findMany({
-        where: { tenantId, dataSourceId, externalDocId: doc.externalId },
-        orderBy: { externalId: 'asc' },
-      }),
-      doc.storeId !== null && doc.storeId !== undefined
-        ? this.prisma.mirrorStore.findFirst({
-            where: { tenantId, dataSourceId, externalId: doc.storeId },
-            select: { name: true },
-          })
-        : Promise.resolve(null),
-    ]);
-
-    const goodIds = [...new Set(rows.map((r) => Number(r.externalGoodId)))];
-    const goods = goodIds.length
-      ? await this.prisma.mirrorGood.findMany({
-          where: { tenantId, dataSourceId, externalId: { in: goodIds } },
-          select: { externalId: true, name: true, code: true },
-        })
-      : [];
-    const goodMap = new Map(goods.map((g) => [g.externalId, g]));
-
-    const items: CustomerOrderItemDto[] = rows.map((r) => {
-      const g = goodMap.get(Number(r.externalGoodId));
-      return {
-        id: r.id,
-        externalId: r.externalId.toString(),
-        goodId: r.externalGoodId.toString(),
-        goodName: g?.name ?? null,
-        goodCode: g?.code ?? null,
-        qtty: r.qtty,
-        priceOut: r.priceOut,
-        discount: r.discount,
-        sum: r.sum,
-      };
-    });
-
-    return {
-      order: {
-        id: doc.id,
-        externalId: doc.externalId.toString(),
-        docNum: doc.docNum?.toString() ?? null,
-        docType: doc.docType,
-        docTypeLabel: docTypeLabel(doc.docType),
-        dateTime: doc.dateTime.toISOString(),
-        docSum: doc.docSum ?? 0,
-        storeId: doc.storeId,
-        storeName: store?.name ?? null,
-        itemsCount: doc.itemsCount,
-        description: doc.description,
-      },
-      items,
-    };
+    return buildOrderDetails(this.prisma, doc);
   }
 
   private async computeStats(

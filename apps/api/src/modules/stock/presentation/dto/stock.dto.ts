@@ -113,3 +113,22 @@ export class StockAnalyticsQueryDto {
   @Max(100)
   limit?: number;
 }
+
+export class StockCardQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  sourceId?: string;
+
+  @ApiPropertyOptional({ enum: ['90d', 'year', 'all'] })
+  @IsOptional()
+  @IsIn(['90d', 'year', 'all'])
+  period?: '90d' | 'year' | 'all';
+}
+
+export class StockDocumentQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  sourceId?: string;
+}
