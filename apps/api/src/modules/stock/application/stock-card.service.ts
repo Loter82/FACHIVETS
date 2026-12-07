@@ -25,6 +25,8 @@ interface LineRow {
   qtty: number | null;
   sum: number | null;
   cogs: number | null;
+  avg_cogs: number | null;
+  estimated_qtty: number | null;
 }
 
 /** Картка товару: аналіз продажів одного товару по всіх складах. */
@@ -117,8 +119,17 @@ export class StockCardService {
           i."externalDocId"                                              AS doc_external_id,
           SUM(i."qtty")                                                  AS qtty,
           SUM(i."sum")                                                   AS sum,
-          SUM(i."qtty" * COALESCE(NULLIF(i."priceIn", 0), ${goodPriceIn}::float8)) AS cogs
+          SUM(i."qtty" * COALESCE(NULLIF(i."priceIn", 0), ${goodPriceIn}::float8)) AS cogs,
+          -- NULL, поки не кожна позиція документа має порахований запис.
+          CASE WHEN COUNT(c."itemExternalId") = COUNT(*) THEN SUM(c."cogs") END AS avg_cogs,
+          COALESCE(SUM(c."qtty") FILTER (WHERE c."estimated"), 0)         AS estimated_qtty
         FROM mirror_document_items i
+        LEFT JOIN item_avg_costs c
+          ON c."tenantId" = i."tenantId"
+         AND c."dataSourceId" = i."dataSourceId"
+         AND c."itemExternalId" = i."externalId"
+         AND c."docExternalId" = i."externalDocId"
+         AND c."goodExternalId" = i."externalGoodId"
         WHERE i."tenantId" = ${tenantId}
           AND i."dataSourceId" = ${dataSourceId}
           AND i."externalGoodId" = ${BigInt(goodId)}
@@ -137,7 +148,9 @@ export class StockCardService {
         (f."kind" = 'RETURN')                   AS is_return,
         pd.qtty,
         pd.sum,
-        pd.cogs
+        pd.cogs,
+        pd.avg_cogs,
+        pd.estimated_qtty
       FROM per_doc pd
       JOIN sales_facts f
         ON f."tenantId" = ${tenantId}
@@ -175,6 +188,8 @@ export class StockCardService {
       qtty: r.qtty ?? 0,
       sum: r.sum ?? 0,
       cogs: r.cogs ?? 0,
+      avgCogs: r.avg_cogs,
+      estimatedQtty: r.estimated_qtty ?? 0,
     }));
   }
 }

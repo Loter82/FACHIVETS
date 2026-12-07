@@ -19,6 +19,8 @@ const line = (day: string, o: Partial<GoodLine> = {}): GoodLine => ({
   qtty: 1,
   sum: 100,
   cogs: 60,
+  avgCogs: 60,
+  estimatedQtty: 0,
   ...o,
 });
 
@@ -26,8 +28,8 @@ describe('buildGoodCard', () => {
   it.each([1, -1])('віднімає повернення незалежно від знаку в базі (%i)', (s) => {
     const r = buildGoodCard(
       [
-        line('2026-12-01', { qtty: 5, sum: 500, cogs: 300 }),
-        line('2026-12-02', { isReturn: true, qtty: 2 * s, sum: 200 * s, cogs: 120 * s }),
+        line('2026-12-01', { qtty: 5, sum: 500, cogs: 300, avgCogs: 250 }),
+        line('2026-12-02', { isReturn: true, qtty: 2 * s, sum: 200 * s, cogs: 120 * s, avgCogs: 100 * s }),
       ],
       10,
       'year',
@@ -40,6 +42,8 @@ describe('buildGoodCard', () => {
       buyersCount: 1,
       returnsQtty: 2,
       returnsSum: 200,
+      marginAvg: 150, // (500 − 250) − (200 − 100)
+      estimatedPct: 0,
     });
     expect(r.buyers[0]).toMatchObject({ purchases: 1, qtty: 3, sum: 300 });
     expect(r.sales[0]).toMatchObject({ isReturn: true, qtty: -2, sum: -200, price: 100 });
@@ -54,6 +58,8 @@ describe('buildGoodCard', () => {
       buyersCount: 0,
       returnsQtty: 0,
       returnsSum: 0,
+      marginAvg: 0,
+      estimatedPct: 0,
     });
     expect([r.monthly, r.buyers, r.sales, r.daysLeft]).toEqual([[], [], [], null]);
   });
@@ -111,5 +117,30 @@ describe('buildGoodCard: загальний покупець Unipro', () => {
     expect(r.summary.buyersCount).toBe(1);
     expect(r.buyers[0]).toMatchObject({ customerId: null, customerName: 'Роздріб', purchases: 2 });
     expect(r.sales[2]).toMatchObject({ customerId: null, customerName: 'Роздріб' });
+  });
+});
+
+describe('buildGoodCard: середньозважена собівартість', () => {
+  it('рахує нову маржу поруч зі старою', () => {
+    const r = buildGoodCard(
+      [
+        line('2026-12-01', { qtty: 3, sum: 300, cogs: 180, avgCogs: 150, estimatedQtty: 1 }),
+        line('2026-12-02', { isReturn: true, qtty: 1, sum: 100, cogs: 60, avgCogs: 50 }),
+      ],
+      0,
+      'year',
+      NOW,
+    );
+    expect(r.summary).toMatchObject({ margin: 80, marginAvg: 100, estimatedPct: 33 });
+  });
+
+  it('неповний розрахунок → marginAvg null', () => {
+    const r = buildGoodCard(
+      [line('2026-12-01'), line('2026-12-02', { avgCogs: null })],
+      0,
+      'year',
+      NOW,
+    );
+    expect(r.summary.marginAvg).toBeNull();
   });
 });

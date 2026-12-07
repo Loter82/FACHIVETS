@@ -180,10 +180,24 @@ function GoodMeta({ good }: { good: StockGoodCardDto['good'] }) {
 function Summary({ data }: { data: StockGoodCardDto }) {
   const s = data.summary;
   return (
-    <div className="grid grid-cols-2 gap-2 px-4 py-3 md:grid-cols-5 md:px-5">
+    <div className="grid grid-cols-2 gap-2 px-4 py-3 md:grid-cols-3 md:px-5">
       <Stat label="Продано" value={`${fmt.num(s.soldQtty, 2)} ${data.good.unit ?? ''}`} />
       <Stat label="Виторг" value={fmt.money(s.revenue)} />
-      <Stat label="Маржа" value={fmt.money(s.margin)} />
+      <Stat label="Маржа (зараз)" value={fmt.money(s.margin)} hint={marginPct(s.margin, s.revenue)} />
+      <Stat
+        label="Маржа за середньою"
+        value={s.marginAvg === null ? 'рахується…' : fmt.money(s.marginAvg)}
+        hint={
+          s.marginAvg === null
+            ? undefined
+            : [
+                marginPct(s.marginAvg, s.revenue),
+                s.estimatedPct > 0 ? `${s.estimatedPct}% продажів — оцінка` : undefined,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+        }
+      />
       <Stat label="Покупців" value={fmt.num(s.buyersCount)} />
       <Stat
         label="Повернення"
@@ -193,6 +207,9 @@ function Summary({ data }: { data: StockGoodCardDto }) {
     </div>
   );
 }
+
+const marginPct = (margin: number, revenue: number): string | undefined =>
+  revenue > 0 ? `${fmt.num((margin / revenue) * 100, 2)}% від виторгу` : undefined;
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (

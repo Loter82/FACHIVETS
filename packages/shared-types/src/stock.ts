@@ -185,6 +185,10 @@ export interface StockCardSummaryDto {
   /** Повернення — додатні числа. */
   returnsQtty: number;
   returnsSum: number;
+  /** Маржа за середньозваженою собівартістю; null — ще не пораховано. */
+  marginAvg: number | null;
+  /** Частка проданої кількості, де собівартість є оцінкою, %. */
+  estimatedPct: number;
 }
 
 export interface StockCardMonthDto {

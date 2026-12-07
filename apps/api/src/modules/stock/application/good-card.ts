@@ -18,6 +18,10 @@ export interface GoodLine {
   qtty: number;
   sum: number;
   cogs: number;
+  /** Собівартість за середньою; null — розрахунку для документа ще немає. */
+  avgCogs: number | null;
+  /** Скільки з qtty пораховано оцінкою. */
+  estimatedQtty: number;
 }
 
 export type GoodCardData = Pick<StockGoodCardDto, 'summary' | 'monthly' | 'buyers' | 'sales'> & {
@@ -49,7 +53,13 @@ export function buildGoodCard(
     )
     .map((l) =>
       l.isReturn
-        ? { ...l, qtty: -Math.abs(l.qtty), sum: -Math.abs(l.sum), cogs: -Math.abs(l.cogs) }
+        ? {
+            ...l,
+            qtty: -Math.abs(l.qtty),
+            sum: -Math.abs(l.sum),
+            cogs: -Math.abs(l.cogs),
+            avgCogs: l.avgCogs === null ? null : -Math.abs(l.avgCogs),
+          }
         : l,
     )
     .sort((a, b) => b.dateTime.getTime() - a.dateTime.getTime());
@@ -72,7 +82,11 @@ export function buildGoodCard(
     buyersCount: 0,
     returnsQtty: 0,
     returnsSum: 0,
+    marginAvg: 0,
+    estimatedPct: 0,
   };
+  let salesQtty = 0;
+  let estimatedQtty = 0;
   const buyers = new Map<string | null, StockCardBuyerDto>();
   const sales: StockCardSaleDto[] = [];
 
@@ -80,6 +94,15 @@ export function buildGoodCard(
     summary.soldQtty += l.qtty;
     summary.revenue += l.sum;
     summary.margin += l.sum - l.cogs;
+    // Одна непорахована лінія робить усю суму невідомою, а не завищеною.
+    summary.marginAvg =
+      summary.marginAvg === null || l.avgCogs === null
+        ? null
+        : summary.marginAvg + l.sum - l.avgCogs;
+    if (!l.isReturn) {
+      salesQtty += l.qtty;
+      estimatedQtty += l.estimatedQtty;
+    }
     if (l.isReturn) {
       summary.returnsQtty -= l.qtty;
       summary.returnsSum -= l.sum;
@@ -117,6 +140,7 @@ export function buildGoodCard(
     });
   }
 
+  summary.estimatedPct = salesQtty > 0 ? Math.round((estimatedQtty / salesQtty) * 100) : 0;
   summary.buyersCount = [...buyers.keys()].filter((id) => id !== null).length;
 
   return {
