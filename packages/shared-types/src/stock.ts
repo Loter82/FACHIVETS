@@ -168,6 +168,17 @@ export interface StockCardSaleDto {
   sum: number;
 }
 
+export interface StockCardArrivalDto {
+  doc: StockCardDocRef;
+  /** Повернення постачальнику. */
+  isReturn: boolean;
+  supplierName: string;
+  /** Для повернень qtty і sum від'ємні. */
+  qtty: number;
+  price: number;
+  sum: number;
+}
+
 export interface StockCardBuyerDto {
   customerId: string | null;
   customerName: string;
@@ -214,4 +225,12 @@ export interface StockGoodCardDto {
   monthly: StockCardMonthDto[];
   buyers: StockCardBuyerDto[];
   sales: StockCardSaleDto[];
+  arrivals: StockCardArrivalDto[];
+  arrivalsSummary: {
+    /** Надійшло мінус повернуто постачальнику. */
+    qtty: number;
+    sum: number;
+    /** Середня закупівельна ціна приходів; null — приходів із сумою немає. */
+    avgPrice: number | null;
+  };
 }

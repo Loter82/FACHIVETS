@@ -24,6 +24,7 @@ export interface GoodLine {
   estimatedQtty: number;
 }
 
+/** Без надходжень: їх додає buildArrivals. */
 export type GoodCardData = Pick<StockGoodCardDto, 'summary' | 'monthly' | 'buyers' | 'sales'> & {
   daysLeft: number | null;
 };
@@ -32,7 +33,7 @@ const DAY_MS = 86_400_000;
 const RETAIL_NAME = 'Роздріб';
 /** Загальний контрагент Unipro, на якого оформлюють продажі без імені. */
 const WALK_IN_PARTNER = 'покупець основний';
-const PERIOD_DAYS: Record<StockCardPeriod, number | null> = { '90d': 90, year: 365, all: null };
+export const PERIOD_DAYS: Record<StockCardPeriod, number | null> = { '90d': 90, year: 365, all: null };
 /** Вікно для «вистачить на», незалежно від обраного періоду. */
 const PACE_DAYS = 90;
 

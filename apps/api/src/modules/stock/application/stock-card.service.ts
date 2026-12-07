@@ -7,8 +7,9 @@ import type {
 } from '@unipro-crm/shared-types';
 import { PrismaService } from '@/prisma/prisma.module';
 import { DataSourceResolverService } from '../../shared/data-source-resolver.service';
-import { buildOrderDetails } from '../../shared/order-details';
+import { buildOrderDetails, PURCHASE_DOC_TYPES } from '../../shared/order-details';
 import { docTypeLabel } from '../../shared/unipro/doc-types';
+import { buildArrivals, type ArrivalLine } from './arrivals';
 import { buildGoodCard, type GoodLine } from './good-card';
 
 interface LineRow {
@@ -29,7 +30,20 @@ interface LineRow {
   estimated_qtty: number | null;
 }
 
-/** Картка товару: аналіз продажів одного товару по всіх складах. */
+interface ArrivalRow {
+  doc_id: string;
+  doc_num: bigint | null;
+  doc_type: number;
+  date_time: Date;
+  doc_sum: number | null;
+  description: string | null;
+  store_name: string | null;
+  supplier_name: string | null;
+  qtty: number | null;
+  sum: number | null;
+}
+
+/** Картка товару: аналіз продажів і надходжень одного товару по всіх складах. */
 @Injectable()
 export class StockCardService {
   constructor(
@@ -50,7 +64,7 @@ export class StockCardService {
     });
     if (!good) throw new NotFoundException('Товар не знайдено');
 
-    const [group, stock, rows] = await Promise.all([
+    const [group, stock, rows, arrivalRows] = await Promise.all([
       good.groupId !== null
         ? this.prisma.mirrorGoodsGroup.findFirst({
             where: { tenantId, dataSourceId, externalId: good.groupId },
@@ -62,10 +76,12 @@ export class StockCardService {
         _sum: { qtty: true },
       }),
       this.lines(tenantId, dataSourceId, goodId, good.priceIn ?? 0),
+      this.arrivalLines(tenantId, dataSourceId, goodId),
     ]);
 
     const totalQtty = stock._sum.qtty ?? 0;
-    const { daysLeft, ...data } = buildGoodCard(rows, totalQtty, period, new Date());
+    const now = new Date();
+    const { daysLeft, ...data } = buildGoodCard(rows, totalQtty, period, now);
 
     return {
       good: {
@@ -80,10 +96,11 @@ export class StockCardService {
       },
       period,
       ...data,
+      ...buildArrivals(arrivalRows, period, now),
     };
   }
 
-  /** Лише документи продажу та повернення (ті, що є в sales_facts). */
+  /** Документи продажу та повернення (є в sales_facts), прихід і повернення постачальнику. */
   async document(
     tenantId: string,
     sourceIdOverride: string | undefined,
@@ -93,14 +110,75 @@ export class StockCardService {
     const doc = await this.prisma.mirrorDocument.findFirst({
       where: { id: docId, tenantId, dataSourceId },
     });
-    const fact = doc
-      ? await this.prisma.salesFact.findFirst({
-          where: { tenantId, dataSourceId, docExternalId: doc.externalId },
-          select: { docExternalId: true },
-        })
-      : null;
-    if (!doc || !fact) throw new NotFoundException('Документ не знайдено');
+    const allowed =
+      doc !== null &&
+      (PURCHASE_DOC_TYPES.includes(doc.docType)
+        ? doc.state === 0
+        : (await this.prisma.salesFact.findFirst({
+            where: { tenantId, dataSourceId, docExternalId: doc.externalId },
+            select: { docExternalId: true },
+          })) !== null);
+    if (!doc || !allowed) throw new NotFoundException('Документ не знайдено');
     return buildOrderDetails(this.prisma, doc);
+  }
+
+  /** Рядок на кожен проведений прихід або повернення постачальнику з цим товаром. */
+  private async arrivalLines(
+    tenantId: string,
+    dataSourceId: string,
+    goodId: number,
+  ): Promise<ArrivalLine[]> {
+    const rows = await this.prisma.$queryRaw<ArrivalRow[]>(Prisma.sql`
+      SELECT
+        d."id"                              AS doc_id,
+        d."docNum"                          AS doc_num,
+        d."docType"                         AS doc_type,
+        d."dateTime"                        AS date_time,
+        d."docSum"                          AS doc_sum,
+        d."description"                     AS description,
+        st."name"                           AS store_name,
+        COALESCE(p."displayName", p."name") AS supplier_name,
+        SUM(i."qtty")                       AS qtty,
+        SUM(i."sum")                        AS sum
+      FROM mirror_document_items i
+      JOIN mirror_documents d
+        ON d."tenantId" = i."tenantId"
+       AND d."dataSourceId" = i."dataSourceId"
+       AND d."externalId" = i."externalDocId"
+      LEFT JOIN mirror_stores st
+        ON st."tenantId" = d."tenantId"
+       AND st."dataSourceId" = d."dataSourceId"
+       AND st."externalId" = d."storeId"
+      LEFT JOIN mirror_partners p
+        ON p."tenantId" = d."tenantId"
+       AND p."dataSourceId" = d."dataSourceId"
+       AND p."externalId" = d."partnerId"
+       AND d."partnerId" > 0
+      WHERE i."tenantId" = ${tenantId}
+        AND i."dataSourceId" = ${dataSourceId}
+        AND i."externalGoodId" = ${BigInt(goodId)}
+        AND d."state" = 0
+        AND d."docType" IN (${Prisma.join([...PURCHASE_DOC_TYPES])})
+      GROUP BY d."id", d."docNum", d."docType", d."dateTime", d."docSum", d."description",
+               st."name", p."displayName", p."name"
+    `);
+
+    return rows.map((r) => ({
+      doc: {
+        id: r.doc_id,
+        docNum: r.doc_num?.toString() ?? null,
+        docTypeLabel: docTypeLabel(r.doc_type),
+        dateTime: r.date_time.toISOString(),
+        docSum: r.doc_sum ?? 0,
+        storeName: r.store_name,
+        description: r.description,
+      },
+      dateTime: r.date_time,
+      isReturn: r.doc_type === 6,
+      supplierName: r.supplier_name,
+      qtty: r.qtty ?? 0,
+      sum: r.sum ?? 0,
+    }));
   }
 
   /**

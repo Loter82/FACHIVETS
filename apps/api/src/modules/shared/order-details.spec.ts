@@ -13,4 +13,9 @@ describe('unitPrice', () => {
   it('без кількості повертає 0', () => {
     expect(unitPrice({ priceOut: 0, sum: 100, qtty: 0 })).toBe(0);
   });
+
+  it('у прихідному документі ціна завжди з суми, а не з відпускної', () => {
+    expect(unitPrice({ priceOut: 210, sum: 1600, qtty: 10 }, 1)).toBe(160);
+    expect(unitPrice({ priceOut: 210, sum: -320, qtty: -2 }, 6)).toBe(160);
+  });
 });

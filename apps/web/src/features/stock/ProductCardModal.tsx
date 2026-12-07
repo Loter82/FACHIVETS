@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type {
+  StockCardArrivalDto,
   StockCardBuyerDto,
   StockCardDocRef,
   StockCardMonthDto,
@@ -22,8 +23,16 @@ const PERIODS: Array<{ value: StockCardPeriod; label: string }> = [
   { value: 'all', label: 'Увесь час' },
 ];
 
-const SALES_PAGE_SIZE = 25;
+const PAGE_SIZE = 25;
 const EMPTY_TEXT = 'Продажів за цей період немає';
+
+type Tab = 'buyers' | 'sales' | 'arrivals';
+
+const TABS: Array<{ value: Tab; label: string }> = [
+  { value: 'buyers', label: 'Покупці' },
+  { value: 'sales', label: 'Продажі' },
+  { value: 'arrivals', label: 'Надходження' },
+];
 
 interface Props {
   goodId: number | null;
@@ -38,7 +47,7 @@ export function ProductCardModal({ goodId, onClose }: Props) {
 
 function ProductCard({ goodId, onClose }: { goodId: number; onClose: () => void }) {
   const [period, setPeriod] = useState<StockCardPeriod>('year');
-  const [tab, setTab] = useState<'buyers' | 'sales'>('buyers');
+  const [tab, setTab] = useState<Tab>('buyers');
   const [page, setPage] = useState(1);
   const [openDoc, setOpenDoc] = useState<StockCardDocRef | null>(null);
 
@@ -109,35 +118,31 @@ function ProductCard({ goodId, onClose }: { goodId: number; onClose: () => void 
             {data && (
               <div className={q.isPlaceholderData ? 'opacity-50' : ''}>
                 <Summary data={data} />
-                {data.sales.length === 0 ? (
-                  <div className="py-12 text-center text-sm text-base-content/40">{EMPTY_TEXT}</div>
+                {data.sales.length > 0 && <MonthlyChart months={data.monthly} />}
+                <div role="tablist" className="tabs tabs-bordered px-4 md:px-5">
+                  {TABS.map((t) => (
+                    <button
+                      key={t.value}
+                      type="button"
+                      role="tab"
+                      className={`tab ${tab === t.value ? 'tab-active' : ''}`}
+                      onClick={() => {
+                        setTab(t.value);
+                        setPage(1);
+                      }}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                {tab === 'arrivals' ? (
+                  <ArrivalsTable data={data} page={page} onPage={setPage} onOpen={setOpenDoc} />
+                ) : data.sales.length === 0 ? (
+                  <Empty text={EMPTY_TEXT} />
+                ) : tab === 'buyers' ? (
+                  <BuyersTable buyers={data.buyers} />
                 ) : (
-                  <>
-                    <MonthlyChart months={data.monthly} />
-                    <div role="tablist" className="tabs tabs-bordered px-4 md:px-5">
-                      <button
-                        type="button"
-                        role="tab"
-                        className={`tab ${tab === 'buyers' ? 'tab-active' : ''}`}
-                        onClick={() => setTab('buyers')}
-                      >
-                        Покупці
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        className={`tab ${tab === 'sales' ? 'tab-active' : ''}`}
-                        onClick={() => setTab('sales')}
-                      >
-                        Продажі
-                      </button>
-                    </div>
-                    {tab === 'buyers' ? (
-                      <BuyersTable buyers={data.buyers} />
-                    ) : (
-                      <SalesTable sales={data.sales} page={page} onPage={setPage} onOpen={setOpenDoc} />
-                    )}
-                  </>
+                  <SalesTable sales={data.sales} page={page} onPage={setPage} onOpen={setOpenDoc} />
                 )}
               </div>
             )}
@@ -302,9 +307,7 @@ interface SalesTableProps {
 }
 
 function SalesTable({ sales, page, onPage, onOpen }: SalesTableProps) {
-  const totalPages = Math.max(1, Math.ceil(sales.length / SALES_PAGE_SIZE));
-  const current = Math.min(page, totalPages);
-  const rows = sales.slice((current - 1) * SALES_PAGE_SIZE, current * SALES_PAGE_SIZE);
+  const { rows, current, totalPages } = paginate(sales, page);
 
   return (
     <>
@@ -341,10 +344,34 @@ function SalesTable({ sales, page, onPage, onOpen }: SalesTableProps) {
           </tbody>
         </table>
       </div>
-      {totalPages > 1 && (
+      <Pager current={current} totalPages={totalPages} count={sales.length} onPage={onPage} />
+    </>
+  );
+}
+
+function Empty({ text }: { text: string }) {
+  return <div className="py-12 text-center text-sm text-base-content/40">{text}</div>;
+}
+
+function paginate<T>(items: T[], page: number) {
+  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const current = Math.min(page, totalPages);
+  return { rows: items.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE), current, totalPages };
+}
+
+interface PagerProps {
+  current: number;
+  totalPages: number;
+  count: number;
+  onPage: (page: number) => void;
+}
+
+function Pager({ current, totalPages, count, onPage }: PagerProps) {
+  if (totalPages <= 1) return null;
+  return (
         <div className="flex items-center justify-between border-t border-base-content/5 px-4 py-2">
           <div className="text-xs text-base-content/50">
-            Сторінка {current} з {totalPages} ({fmt.num(sales.length)} записів)
+            Сторінка {current} з {totalPages} ({fmt.num(count)} записів)
           </div>
           <div className="flex items-center gap-1">
             <button
@@ -367,7 +394,72 @@ function SalesTable({ sales, page, onPage, onOpen }: SalesTableProps) {
             </button>
           </div>
         </div>
-      )}
+  );
+}
+
+interface ArrivalsTableProps {
+  data: StockGoodCardDto;
+  page: number;
+  onPage: (page: number) => void;
+  onOpen: (doc: StockCardDocRef) => void;
+}
+
+function ArrivalsTable({ data, page, onPage, onOpen }: ArrivalsTableProps) {
+  const arrivals: StockCardArrivalDto[] = data.arrivals;
+  if (arrivals.length === 0) return <Empty text="Надходжень за цей період немає" />;
+
+  const { rows, current, totalPages } = paginate(arrivals, page);
+  const s = data.arrivalsSummary;
+
+  return (
+    <>
+      <p className="px-4 pt-3 text-xs text-base-content/70 md:px-5">
+        Надійшло:{' '}
+        <span className="font-semibold">
+          {fmt.num(s.qtty, 2)} {data.good.unit ?? ''}
+        </span>
+        {' · '}на суму <span className="font-semibold">{fmt.money(s.sum, 2)}</span>
+        {s.avgPrice !== null && (
+          <>
+            {' · '}середня закупівельна ціна{' '}
+            <span className="font-semibold">{fmt.money(s.avgPrice, 2)}</span>
+          </>
+        )}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="table table-sm">
+          <thead className="text-xs text-base-content/40">
+            <tr>
+              <th>Дата</th>
+              <th>Документ</th>
+              <th>Постачальник</th>
+              <th className="text-right">К-сть</th>
+              <th className="text-right">Ціна</th>
+              <th className="text-right">Сума</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((a) => (
+              <tr key={a.doc.id} className="hover cursor-pointer" onClick={() => onOpen(a.doc)}>
+                <td className="text-xs">{fmt.date(a.doc.dateTime)}</td>
+                <td className="text-xs">
+                  <button type="button" className="text-left hover:underline">
+                    {a.doc.docTypeLabel} № {a.doc.docNum ?? '—'}
+                  </button>
+                  {a.isReturn && <span className="badge badge-error badge-outline badge-xs ml-1">Повернення</span>}
+                </td>
+                <td className="text-xs">{a.supplierName}</td>
+                <td className="text-right text-xs tabular-nums">{fmt.num(a.qtty, 2)}</td>
+                <td className="text-right text-xs tabular-nums">{fmt.money(a.price, 2)}</td>
+                <td className={`text-right text-xs font-semibold tabular-nums ${a.isReturn ? 'text-error' : ''}`}>
+                  {fmt.money(a.sum, 2)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pager current={current} totalPages={totalPages} count={arrivals.length} onPage={onPage} />
     </>
   );
 }

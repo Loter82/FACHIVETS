@@ -3,9 +3,16 @@ import type { CustomerOrderDetailsDto, CustomerOrderItemDto } from '@unipro-crm/
 import type { PrismaService } from '@/prisma/prisma.module';
 import { docTypeLabel } from './unipro/doc-types';
 
+/** Прихід і повернення постачальнику: тут priceOut — відпускна, а не закупівельна. */
+export const PURCHASE_DOC_TYPES: readonly number[] = [1, 6];
+
 /** Unipro часто не записує ціну в рядок документа, лише суму. */
-export function unitPrice(row: { priceOut: number; sum: number; qtty: number }): number {
-  if (row.priceOut !== 0) return row.priceOut;
+export function unitPrice(
+  row: { priceOut: number; sum: number; qtty: number },
+  docType?: number,
+): number {
+  const purchase = docType !== undefined && PURCHASE_DOC_TYPES.includes(docType);
+  if (!purchase && row.priceOut !== 0) return row.priceOut;
   return row.qtty === 0 ? 0 : Math.abs(row.sum / row.qtty);
 }
 
@@ -49,7 +56,7 @@ export async function buildOrderDetails(
       goodName: g?.name ?? null,
       goodCode: g?.code ?? null,
       qtty: r.qtty,
-      priceOut: unitPrice(r),
+      priceOut: unitPrice(r, doc.docType),
       discount: r.discount,
       sum: r.sum,
     };
