@@ -280,7 +280,8 @@ export function CustomerProfilePage() {
       </div>
 
       <OrderDetailsModal
-        customerId={id}
+        queryKey={['customer-order', id]}
+        load={(docId) => customersApi.orderDetails(id!, docId)}
         order={selectedOrder}
         onClose={() => setSelectedOrder(null)}
       />

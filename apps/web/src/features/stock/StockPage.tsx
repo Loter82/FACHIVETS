@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { StockListQuery, StockSort } from '@unipro-crm/shared-types';
 import { stockApi } from './api';
+import { ProductCardModal } from './ProductCardModal';
 import { fmt } from '@/shared/lib/format';
 
 const PRESENCE_OPTIONS: Array<{ value: NonNullable<StockListQuery['presence']>; label: string }> = [
@@ -35,6 +36,7 @@ const SORT_OPTIONS: Array<{ value: StockSort; label: string }> = [
 
 export function StockPage() {
   const [tab, setTab] = useState<'items' | 'groups' | 'analytics'>('items');
+  const [selectedGoodId, setSelectedGoodId] = useState<number | null>(null);
 
   return (
     <div className="space-y-4">
@@ -73,9 +75,11 @@ export function StockPage() {
         </button>
       </div>
 
-      {tab === 'items' && <ItemsTab />}
+      {tab === 'items' && <ItemsTab onSelect={setSelectedGoodId} />}
       {tab === 'groups' && <GroupsTab />}
-      {tab === 'analytics' && <AnalyticsTab />}
+      {tab === 'analytics' && <AnalyticsTab onSelect={setSelectedGoodId} />}
+
+      <ProductCardModal goodId={selectedGoodId} onClose={() => setSelectedGoodId(null)} />
     </div>
   );
 }
@@ -142,7 +146,7 @@ function KpiCard({ icon, label, value, hint }: { icon: React.ReactNode; label: s
 // ITEMS TAB
 // ---------------------------------------------------------------------------
 
-function ItemsTab() {
+function ItemsTab({ onSelect }: { onSelect: (goodId: number) => void }) {
   const [search, setSearch] = useState('');
   const [searchDraft, setSearchDraft] = useState('');
   const [presence, setPresence] = useState<NonNullable<StockListQuery['presence']>>('in');
@@ -301,9 +305,11 @@ function ItemsTab() {
               </tr>
             )}
             {q.data?.rows.map((r) => (
-              <tr key={r.goodId} className="hover">
+              <tr key={r.goodId} className="hover cursor-pointer" onClick={() => onSelect(r.goodId)}>
                 <td>
-                  <div className="font-medium">{r.goodName || `Товар #${r.goodId}`}</div>
+                  <button type="button" className="text-left font-medium hover:underline">
+                    {r.goodName || `Товар #${r.goodId}`}
+                  </button>
                   {r.goodCode && <div className="text-xs text-base-content/40">{r.goodCode}</div>}
                 </td>
                 <td className="text-sm text-base-content/70">{r.groupName ?? '—'}</td>
@@ -460,7 +466,7 @@ function GroupsTab() {
 // ANALYTICS TAB
 // ---------------------------------------------------------------------------
 
-function AnalyticsTab() {
+function AnalyticsTab({ onSelect }: { onSelect: (goodId: number) => void }) {
   const [windowDays, setWindowDays] = useState(90);
 
   const q = useQuery({
@@ -494,12 +500,14 @@ function AnalyticsTab() {
         icon={<TrendingUp size={16} className="text-success" />}
         loading={q.isLoading}
         empty={!data?.topByValue.length}
+        goodIds={data?.topByValue.map((r) => r.goodId) ?? []}
+        onSelect={onSelect}
         cols={['Товар', 'Група', 'Кількість', 'Собівартість', 'Продажна']}
         rows={
           data?.topByValue.map((r) => [
-            <div key="n">
-              <div className="font-medium">{r.goodName || `Товар #${r.goodId}`}</div>
-            </div>,
+            <button key="n" type="button" className="text-left font-medium hover:underline">
+              {r.goodName || `Товар #${r.goodId}`}
+            </button>,
             <span key="g" className="text-sm text-base-content/70">{r.groupName ?? '—'}</span>,
             <span key="q" className="tabular-nums">{fmt.num(r.totalQtty, 2)}</span>,
             <span key="c" className="tabular-nums font-medium">{fmt.money(r.valueCost)}</span>,
@@ -513,12 +521,14 @@ function AnalyticsTab() {
         icon={<PackageX size={16} className="text-error" />}
         loading={q.isLoading}
         empty={!data?.deadStock.length}
+        goodIds={data?.deadStock.map((r) => r.goodId) ?? []}
+        onSelect={onSelect}
         cols={['Товар', 'Група', 'Кількість', 'Заморожено', 'Останній продаж']}
         rows={
           data?.deadStock.map((r) => [
-            <div key="n">
-              <div className="font-medium">{r.goodName || `Товар #${r.goodId}`}</div>
-            </div>,
+            <button key="n" type="button" className="text-left font-medium hover:underline">
+              {r.goodName || `Товар #${r.goodId}`}
+            </button>,
             <span key="g" className="text-sm text-base-content/70">{r.groupName ?? '—'}</span>,
             <span key="q" className="tabular-nums">{fmt.num(r.totalQtty, 2)}</span>,
             <span key="c" className="tabular-nums font-medium text-error">{fmt.money(r.valueCost)}</span>,
@@ -534,12 +544,14 @@ function AnalyticsTab() {
         icon={<TrendingDown size={16} className="text-warning" />}
         loading={q.isLoading}
         empty={!data?.shortage.length}
+        goodIds={data?.shortage.map((r) => r.goodId) ?? []}
+        onSelect={onSelect}
         cols={['Товар', 'Група', 'Залишок', 'Продано', 'На добу', 'Залишилось днів']}
         rows={
           data?.shortage.map((r) => [
-            <div key="n">
-              <div className="font-medium">{r.goodName || `Товар #${r.goodId}`}</div>
-            </div>,
+            <button key="n" type="button" className="text-left font-medium hover:underline">
+              {r.goodName || `Товар #${r.goodId}`}
+            </button>,
             <span key="g" className="text-sm text-base-content/70">{r.groupName ?? '—'}</span>,
             <span key="q" className="tabular-nums">{fmt.num(r.totalQtty, 2)}</span>,
             <span key="s" className="tabular-nums">{fmt.num(r.qttySoldWindow, 2)}</span>,
@@ -561,6 +573,8 @@ function AnalyticsPanel({
   empty,
   cols,
   rows,
+  goodIds,
+  onSelect,
 }: {
   title: string;
   icon: React.ReactNode;
@@ -568,6 +582,9 @@ function AnalyticsPanel({
   empty: boolean;
   cols: string[];
   rows: React.ReactNode[][];
+  /** goodId кожного рядка, у тому ж порядку, що й rows. */
+  goodIds: number[];
+  onSelect: (goodId: number) => void;
 }) {
   return (
     <div className="card-elevated overflow-hidden">
@@ -602,7 +619,7 @@ function AnalyticsPanel({
               </tr>
             )}
             {rows.map((row, idx) => (
-              <tr key={idx} className="hover">
+              <tr key={idx} className="hover cursor-pointer" onClick={() => onSelect(goodIds[idx]!)}>
                 {row.map((cell, i) => (
                   <td key={i} className={i >= 2 ? 'text-right' : ''}>
                     {cell}

@@ -1,37 +1,46 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import type { CustomerOrderDto } from '@unipro-crm/shared-types';
-import { customersApi } from './api';
+import type { CustomerOrderDetailsDto, StockCardDocRef } from '@unipro-crm/shared-types';
 import { fmt } from '@/shared/lib/format';
 
 interface Props {
-  customerId: string;
-  order: CustomerOrderDto | null;
+  order: StockCardDocRef | null;
+  /** Ключ кешу без id документа. */
+  queryKey: unknown[];
+  load: (docId: string) => Promise<CustomerOrderDetailsDto>;
   onClose: () => void;
 }
 
-export function OrderDetailsModal({ customerId, order, onClose }: Props) {
+export function OrderDetailsModal({ order, queryKey, load, onClose }: Props) {
   const open = order !== null;
 
   const q = useQuery({
-    queryKey: ['customer-order', customerId, order?.id],
-    queryFn: () => customersApi.orderDetails(customerId, order!.id),
+    queryKey: [...queryKey, order?.id],
+    queryFn: () => load(order!.id),
     enabled: open,
     refetchOnWindowFocus: false,
   });
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // Capture + stopPropagation: якщо документ відкрито поверх іншого вікна,
+    // Esc закриває лише документ.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [open, onClose]);
 
   if (!order) return null;
   const items = q.data?.items ?? [];
 
-  return (
+  // Портал: відступи батьківської сторінки (space-y-*) не мають зсувати бекдроп.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 sm:items-center sm:p-3"
       onClick={onClose}
@@ -133,6 +142,7 @@ export function OrderDetailsModal({ customerId, order, onClose }: Props) {
           <span className="font-semibold tabular-nums">Разом: {fmt.money(order.docSum, 2)}</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

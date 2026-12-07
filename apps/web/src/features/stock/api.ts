@@ -1,4 +1,7 @@
 import type {
+  CustomerOrderDetailsDto,
+  StockCardPeriod,
+  StockGoodCardDto,
   StockAnalyticsQuery,
   StockAnalyticsResponse,
   StockGroupsResponse,
@@ -9,6 +12,16 @@ import type {
 import { http } from '@/shared/lib/http';
 
 export const stockApi = {
+  async card(goodId: number, period: StockCardPeriod): Promise<StockGoodCardDto> {
+    const { data } = await http.get<StockGoodCardDto>(`/stock/items/${goodId}/card`, {
+      params: { period },
+    });
+    return data;
+  },
+  async document(docId: string): Promise<CustomerOrderDetailsDto> {
+    const { data } = await http.get<CustomerOrderDetailsDto>(`/stock/documents/${docId}`);
+    return data;
+  },
   async summary(): Promise<StockSummaryDto> {
     const { data } = await http.get<StockSummaryDto>('/stock/summary');
     return data;
