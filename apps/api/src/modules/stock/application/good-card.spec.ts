@@ -95,3 +95,21 @@ describe('buildGoodCard', () => {
     ]);
   });
 });
+
+describe('buildGoodCard: загальний покупець Unipro', () => {
+  it.each(['Покупець основний', ' покупець ОСНОВНИЙ '])('«%s» — це роздріб', (customerName) => {
+    const r = buildGoodCard(
+      [
+        line('2026-12-01', { customerId: 'main', customerName }),
+        line('2026-12-02', { customerId: null, customerName: null }),
+        line('2026-12-03'),
+      ],
+      0,
+      'year',
+      NOW,
+    );
+    expect(r.summary.buyersCount).toBe(1);
+    expect(r.buyers[0]).toMatchObject({ customerId: null, customerName: 'Роздріб', purchases: 2 });
+    expect(r.sales[2]).toMatchObject({ customerId: null, customerName: 'Роздріб' });
+  });
+});

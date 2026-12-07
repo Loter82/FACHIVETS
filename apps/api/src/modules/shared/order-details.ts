@@ -3,6 +3,12 @@ import type { CustomerOrderDetailsDto, CustomerOrderItemDto } from '@unipro-crm/
 import type { PrismaService } from '@/prisma/prisma.module';
 import { docTypeLabel } from './unipro/doc-types';
 
+/** Unipro часто не записує ціну в рядок документа, лише суму. */
+export function unitPrice(row: { priceOut: number; sum: number; qtty: number }): number {
+  if (row.priceOut !== 0) return row.priceOut;
+  return row.qtty === 0 ? 0 : Math.abs(row.sum / row.qtty);
+}
+
 /**
  * Вміст документа з назвами товарів і складу. Перевірка доступу до самого
  * документа (tenant, клієнт, тип) — на боці того, хто викликає.
@@ -43,7 +49,7 @@ export async function buildOrderDetails(
       goodName: g?.name ?? null,
       goodCode: g?.code ?? null,
       qtty: r.qtty,
-      priceOut: r.priceOut,
+      priceOut: unitPrice(r),
       discount: r.discount,
       sum: r.sum,
     };

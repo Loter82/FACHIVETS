@@ -26,6 +26,8 @@ export type GoodCardData = Pick<StockGoodCardDto, 'summary' | 'monthly' | 'buyer
 
 const DAY_MS = 86_400_000;
 const RETAIL_NAME = 'Роздріб';
+/** Загальний контрагент Unipro, на якого оформлюють продажі без імені. */
+const WALK_IN_PARTNER = 'покупець основний';
 const PERIOD_DAYS: Record<StockCardPeriod, number | null> = { '90d': 90, year: 365, all: null };
 /** Вікно для «вистачить на», незалежно від обраного періоду. */
 const PACE_DAYS = 90;
@@ -40,6 +42,11 @@ export function buildGoodCard(
 ): GoodCardData {
   // Повернення віднімаємо незалежно від того, з яким знаком вони лежать у базі.
   const signed = lines
+    .map((l) =>
+      l.customerName?.trim().toLowerCase() === WALK_IN_PARTNER
+        ? { ...l, customerId: null, customerName: null }
+        : l,
+    )
     .map((l) =>
       l.isReturn
         ? { ...l, qtty: -Math.abs(l.qtty), sum: -Math.abs(l.sum), cogs: -Math.abs(l.cogs) }
