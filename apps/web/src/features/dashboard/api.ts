@@ -1,4 +1,5 @@
 import type {
+  DashboardActionsDto,
   DashboardCustomerItemsResponse,
   DashboardCustomersResponse,
   DashboardOverviewDto,
@@ -8,6 +9,10 @@ import type {
 import { http } from '@/shared/lib/http';
 
 export const dashboardApi = {
+  async actions(): Promise<DashboardActionsDto> {
+    const { data } = await http.get<DashboardActionsDto>('/dashboard/actions');
+    return data;
+  },
   async overview(
     period: DashboardPeriod,
     range?: DashboardRangeOverride,

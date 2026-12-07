@@ -78,6 +78,8 @@ export interface DashboardOverviewDto {
   timeline: RevenueTimelineResponse;
   topCustomers: TopCustomerDto[];
   topProducts: TopProductDto[];
+  /** П'ять товарів із найбільшим прибутком. */
+  topProfitProducts: TopProductDto[];
 }
 
 /// Рядок у drill-down списку клієнтів за період.
@@ -134,4 +136,45 @@ export interface DashboardCustomerItemsResponse {
   totalGrossProfit: number;
   totalMarginPct: number | null;
   items: DashboardCustomerItem[];
+}
+
+/** «Актуальне на сьогодні»: три списки дій. */
+export interface ActionReorderDto {
+  goodId: number;
+  name: string;
+  unit: string | null;
+  stock: number;
+  perDay: number;
+  daysLeft: number;
+  supplierName: string | null;
+  lastPrice: number | null;
+}
+
+export interface ActionPriceRiseDto {
+  goodId: number;
+  name: string;
+  buyPrev: number;
+  buyLast: number;
+  risePct: number;
+  salePrice: number;
+  marginBefore: number;
+  marginAfter: number;
+  arrivedAt: string;
+}
+
+export interface ActionLostCustomerDto {
+  customerId: string;
+  name: string;
+  phone: string | null;
+  usualDays: number;
+  daysSince: number;
+  yearRevenue: number;
+}
+
+export interface DashboardActionsDto {
+  /** Остання успішна синхронізація документів. */
+  dataAsOf: string | null;
+  reorder: ActionReorderDto[];
+  priceRises: ActionPriceRiseDto[];
+  lostCustomers: ActionLostCustomerDto[];
 }

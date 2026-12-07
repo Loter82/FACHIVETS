@@ -5,6 +5,7 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { RolesGuard } from '@/common/guards/roles.guard';
 import { JwtAuthGuard } from '@/modules/auth/infrastructure/guards/jwt-auth.guard';
+import { DashboardActionsService } from '../application/actions.service';
 import { DashboardService } from '../application/dashboard.service';
 import {
   DashboardCustomerItemsQueryDto,
@@ -17,7 +18,16 @@ import {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('dashboard')
 export class DashboardController {
-  constructor(private readonly dashboard: DashboardService) {}
+  constructor(
+    private readonly dashboard: DashboardService,
+    private readonly todayActions: DashboardActionsService,
+  ) {}
+
+  @Roles('OWNER', 'ADMIN', 'MANAGER', 'VIEWER')
+  @Get('actions')
+  actions(@CurrentUser() user: JwtPayload, @Query('sourceId') sourceId?: string) {
+    return this.todayActions.actions(user.tenantId, sourceId);
+  }
 
   @Roles('OWNER', 'ADMIN', 'MANAGER', 'VIEWER')
   @Get('overview')

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { authApi } from '@/features/auth/api';
 import { useAuthStore } from '@/app/auth-store';
+import { useDashboardStyle } from '@/features/dashboard/mobile/style-store';
 
 const NAV: Array<{ to: string; label: string; icon: LucideIcon }> = [
   { to: '/', label: 'Дашборд', icon: LayoutDashboard },
@@ -40,6 +41,9 @@ export function AppLayout() {
   const user = useAuthStore((s) => s.user);
   const clear = useAuthStore((s) => s.clear);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const style = useDashboardStyle((s) => s.style);
+  // Темний фон — лише на нових екранах; решта сторінок лишається світлою.
+  const dark = location.pathname === '/today' || (location.pathname === '/' && style === 'new');
 
   // PLATFORM_ADMIN не має справи з CRM-виглядом — редіректимо у /platform.
   useEffect(() => {
@@ -170,7 +174,11 @@ export function AppLayout() {
       {/* Main */}
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         {/* Top bar — mobile only */}
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-base-300 bg-white px-4 py-3 lg:hidden">
+        <header
+          className={`sticky top-0 z-30 flex items-center gap-3 border-b px-4 py-3 lg:hidden ${
+            dark ? 'border-[#1B1B1F] bg-[#0E0E10] text-[#F5F5F7]' : 'border-base-300 bg-white'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -199,7 +207,9 @@ export function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6">
+        <main
+          className={`flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6 ${dark ? 'bg-[#0E0E10]' : ''}`}
+        >
           <Outlet />
         </main>
       </div>

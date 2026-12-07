@@ -79,13 +79,14 @@ export class DashboardService {
   ): Promise<DashboardOverviewDto> {
     const dataSourceId = await this.resolver.resolve(tenantId, sourceIdOverride);
     const range = this.resolveRange(period, override);
-    const [kpi, timeline, topCustomers, topProducts] = await Promise.all([
+    const [kpi, timeline, topCustomers, topProducts, topProfitProducts] = await Promise.all([
       this.kpi(tenantId, dataSourceId, period, range),
       this.timeline(tenantId, dataSourceId, period, range),
       this.topCustomers(tenantId, dataSourceId, range),
       this.topProducts(tenantId, dataSourceId, range),
+      this.topProducts(tenantId, dataSourceId, range, 5, 'profit'),
     ]);
-    return { kpi, timeline, topCustomers, topProducts };
+    return { kpi, timeline, topCustomers, topProducts, topProfitProducts };
   }
 
   async kpi(
@@ -320,7 +321,11 @@ export class DashboardService {
     dataSourceId: string,
     range: PeriodRange,
     limit = 10,
+    by: 'revenue' | 'profit' = 'revenue',
   ): Promise<TopProductDto[]> {
+    // Вирази, а не псевдоніми: revenue і cogs — також колонки самої таблиці.
+    const inner = by === 'profit' ? Prisma.sql`SUM(revenue) - SUM(cogs)` : Prisma.sql`SUM(revenue)`;
+    const outer = by === 'profit' ? Prisma.sql`t.revenue - t.cogs` : Prisma.sql`t.revenue`;
     const rows = await this.prisma.$queryRaw<TopProductRow[]>(Prisma.sql`
       WITH top AS (
         SELECT
@@ -334,7 +339,7 @@ export class DashboardService {
           AND "dateTime" >= ${range.from}
           AND "dateTime" < ${range.to}
         GROUP BY "goodExternalId"
-        ORDER BY revenue DESC
+        ORDER BY ${inner} DESC
         LIMIT ${limit}
       )
       SELECT t.good_id::text AS good_id, g.name AS name, g.code AS code,
@@ -344,7 +349,7 @@ export class DashboardService {
         ON g."tenantId" = ${tenantId}
         AND g."dataSourceId" = ${dataSourceId}
         AND g."externalId"::bigint = t.good_id
-      ORDER BY t.revenue DESC
+      ORDER BY ${outer} DESC
     `);
 
     return rows.map((r) => {

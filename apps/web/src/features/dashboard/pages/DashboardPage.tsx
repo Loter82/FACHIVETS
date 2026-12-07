@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DashboardPeriod } from '@unipro-crm/shared-types';
 import { dashboardApi } from '../api';
 import { CustomersBreakdownModal } from '../components/CustomersBreakdownModal';
-import { DashboardView, PERIODS } from '../components/DashboardView';
+import { DashboardView, PERIODS, type DashboardViewProps } from '../components/DashboardView';
+import { MobileDashboard } from '../mobile/MobileDashboard';
+import { useDashboardStyle } from '../mobile/style-store';
 import { syncApi } from '@/features/sync/api';
 import { useAuthStore } from '@/app/auth-store';
 
@@ -42,6 +44,7 @@ function monthBounds(monthValue: string): { from: string; to: string } {
 
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
+  const { style, setStyle } = useDashboardStyle();
   const queryClient = useQueryClient();
   const [period, setPeriod] = useState<DashboardPeriod>('today');
   const [customersModalOpen, setCustomersModalOpen] = useState(false);
@@ -104,6 +107,7 @@ export function DashboardPage() {
     prevJobIdRef.current = currentJobId;
     if (prevJobId && !currentJobId) {
       queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-actions'] });
     }
   }, [syncQ.data?.running?.jobId, queryClient]);
 
@@ -130,34 +134,41 @@ export function DashboardPage() {
     setCustomTo(b.to);
   };
 
+  const viewProps: DashboardViewProps = {
+    userName: user?.fullName ?? 'користувачу',
+    period: period,
+    onPeriodChange: handlePeriodChange,
+    showCustomRange: period === 'custom',
+    customRange: {
+      today,
+      monthValue,
+      customFrom,
+      customTo,
+      onMonthChange: handleMonthChange,
+      onFromChange: setCustomFrom,
+      onToChange: setCustomTo,
+    },
+    loading: q.isLoading,
+    kpi: kpi,
+    timeline: timeline,
+    topCustomers: topCustomers,
+    topProducts: topProducts,
+    onOpenCustomers: () => setCustomersModalOpen(true),
+    syncSummary: syncQ.data,
+    syncLoading: syncQ.isLoading,
+    canTriggerSync: canTriggerSync,
+    triggeringSync: triggerMut.isPending,
+    onTriggerSync: () => triggerMut.mutate(),
+    onSwitchStyle: () => setStyle(style === 'new' ? 'old' : 'new'),
+  };
+
   return (
     <>
-      <DashboardView
-        userName={user?.fullName ?? 'користувачу'}
-        period={period}
-        onPeriodChange={handlePeriodChange}
-        showCustomRange={period === 'custom'}
-        customRange={{
-          today,
-          monthValue,
-          customFrom,
-          customTo,
-          onMonthChange: handleMonthChange,
-          onFromChange: setCustomFrom,
-          onToChange: setCustomTo,
-        }}
-        loading={q.isLoading}
-        kpi={kpi}
-        timeline={timeline}
-        topCustomers={topCustomers}
-        topProducts={topProducts}
-        onOpenCustomers={() => setCustomersModalOpen(true)}
-        syncSummary={syncQ.data}
-        syncLoading={syncQ.isLoading}
-        canTriggerSync={canTriggerSync}
-        triggeringSync={triggerMut.isPending}
-        onTriggerSync={() => triggerMut.mutate()}
-      />
+      {style === 'new' ? (
+        <MobileDashboard {...viewProps} topProfitProducts={q.data?.topProfitProducts ?? []} />
+      ) : (
+        <DashboardView {...viewProps} />
+      )}
       <CustomersBreakdownModal
         open={customersModalOpen}
         period={period}

@@ -55,6 +55,7 @@ export interface DashboardViewProps {
   /** Мутація «Оновити зараз» — pending. */
   triggeringSync: boolean;
   onTriggerSync: () => void;
+  onSwitchStyle: () => void;
 }
 
 /* ─────────────────── View ─────────────────── */
@@ -77,6 +78,7 @@ export function DashboardView(props: DashboardViewProps) {
     canTriggerSync,
     triggeringSync,
     onTriggerSync,
+    onSwitchStyle,
   } = props;
   const periodLabel = PERIODS.find((p) => p.value === period)?.label ?? '';
 
@@ -101,7 +103,12 @@ export function DashboardView(props: DashboardViewProps) {
             />
           </div>
         </div>
-        <PeriodTabs value={period} onChange={onPeriodChange} />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={onSwitchStyle} className="btn btn-sm btn-outline rounded-full">
+            Новий вигляд
+          </button>
+          <PeriodTabs value={period} onChange={onPeriodChange} />
+        </div>
       </header>
 
       {showCustomRange && <CustomRangePicker {...customRange} />}
