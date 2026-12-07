@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.module';
 import { averageCost, type MoveKind, type StockMove } from './average-cost';
+import { costFacts, lockSource } from './facts-cost';
 
 const ARRIVAL_DOC_TYPE = 1;
 /** Списання (3) і тип 12 (за звіркою — видаток). */
@@ -29,8 +30,8 @@ export function moveKind(docType: number, factKind: string | null): MoveKind | n
 }
 
 /**
- * Перебудова item_avg_costs. Працює окремо від sales_facts: збій тут не
- * зачіпає дашборд, а стара собівартість лишається без змін.
+ * Перебудова item_avg_costs і перенесення середньої у факти, з яких читають
+ * дашборд і клієнти. Усе в одній транзакції: при збої лишаються попередні цифри.
  */
 @Injectable()
 export class AverageCostService {
@@ -92,10 +93,12 @@ export class AverageCostService {
     await this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = 0`);
+        await lockSource(tx, tenantId, dataSourceId);
         await tx.itemAvgCost.deleteMany({ where: { tenantId, dataSourceId } });
         for (let at = 0; at < costs.length; at += INSERT_BATCH) {
           await tx.itemAvgCost.createMany({ data: costs.slice(at, at + INSERT_BATCH) });
         }
+        await costFacts(tx, tenantId, dataSourceId);
       },
       { timeout: 300_000, maxWait: 10_000 },
     );

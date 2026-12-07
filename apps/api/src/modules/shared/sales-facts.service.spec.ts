@@ -10,27 +10,29 @@ describe('SalesFactsService: перевірка при старті', () => {
   });
   afterEach(() => jest.useRealTimers());
 
-  /** Факти й середні вже є; missing — повернення, позицій яких немає у фактах. */
+  /** Факти вже є; missing — повернення, позицій яких немає у фактах. */
   const start = async (missing: unknown[]) => {
     const transaction = jest.fn(async () => undefined);
     const prisma = {
       dataSource: { findMany: async () => [{ id: 's', tenantId: 't' }] },
       salesFact: { findFirst: async () => ({ docExternalId: 1n }) },
-      itemAvgCost: { findFirst: async () => ({ itemExternalId: 1n }) },
       $queryRaw: async () => missing,
       $transaction: transaction,
     } as unknown as PrismaService;
-    const costs = { rebuild: jest.fn(async () => undefined) } as unknown as AverageCostService;
+    const rebuildCosts = jest.fn(async () => undefined);
+    const costs = { rebuild: rebuildCosts } as unknown as AverageCostService;
     new SalesFactsService(prisma, costs).onApplicationBootstrap();
     await jest.advanceTimersByTimeAsync(10_000);
-    return transaction;
+    return { transaction, rebuildCosts };
   };
 
   it('перебудовує факти, коли є повернення без позицій у фактах', async () => {
-    expect(await start([{ externalId: 5n }])).toHaveBeenCalledTimes(1);
+    expect((await start([{ externalId: 5n }])).transaction).toHaveBeenCalledTimes(1);
   });
 
-  it('нічого не робить, коли всі повернення враховані', async () => {
-    expect(await start([])).not.toHaveBeenCalled();
+  it('коли факти актуальні, лише перераховує середню — вона й переноситься у факти', async () => {
+    const { transaction, rebuildCosts } = await start([]);
+    expect(transaction).not.toHaveBeenCalled();
+    expect(rebuildCosts).toHaveBeenCalledTimes(1);
   });
 });

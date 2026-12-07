@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.module';
 import { AverageCostService } from './average-cost.service';
+import { costFacts, lockSource } from './facts-cost';
 import { returnDocPredicateSql, saleDocPredicateSql } from './unipro/doc-sql';
 import { WHOLESALE_DOC_TYPE } from './unipro/doc-types';
 
@@ -43,11 +44,8 @@ export class SalesFactsService implements OnApplicationBootstrap {
           await this.rebuild(s.tenantId, s.id);
           continue;
         }
-        const costed = await this.prisma.itemAvgCost.findFirst({
-          where: { tenantId: s.tenantId, dataSourceId: s.id },
-          select: { itemExternalId: true },
-        });
-        if (!costed) await this.averageCosts.rebuild(s.tenantId, s.id);
+        // Середня переноситься у факти наприкінці свого перерахунку.
+        await this.averageCosts.rebuild(s.tenantId, s.id);
       }
     } catch (e) {
       this.logger.error(`Backfill failed: ${(e as Error).message}`);
@@ -116,12 +114,11 @@ export class SalesFactsService implements OnApplicationBootstrap {
       async (tx) => {
         // Ліміт statement_timeout на рівні ролі/пулера ріже довгі INSERT…SELECT.
         await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = 0`);
+        await lockSource(tx, tenantId, dataSourceId);
         await tx.$executeRaw(Prisma.sql`
           DELETE FROM sales_item_facts WHERE "tenantId" = ${tenantId} AND "dataSourceId" = ${dataSourceId}`);
         await tx.$executeRaw(Prisma.sql`
           DELETE FROM sales_facts WHERE "tenantId" = ${tenantId} AND "dataSourceId" = ${dataSourceId}`);
-        await tx.$executeRaw(Prisma.sql`
-          DELETE FROM customer_daily_stats WHERE "tenantId" = ${tenantId} AND "dataSourceId" = ${dataSourceId}`);
 
         // 1) Документи: класифікація + дедуп (єдине місце з дорогим предикатом).
         await tx.$executeRaw(Prisma.sql`
@@ -169,43 +166,8 @@ export class SalesFactsService implements OnApplicationBootstrap {
             AND i."dataSourceId" = ${dataSourceId}
         `);
 
-        // 3) Собівартість і кількість — з позицій у документ (у повернень додатні,
-        // як і docSum).
-        await tx.$executeRaw(Prisma.sql`
-          UPDATE sales_facts f
-          SET cogs = CASE WHEN f.kind = 'RETURN' THEN ABS(a.cogs) ELSE a.cogs END,
-              "itemsQty" = CASE WHEN f.kind = 'RETURN' THEN ABS(a.qty) ELSE a.qty END
-          FROM (
-            SELECT "docExternalId", SUM(cogs) AS cogs, SUM(qtty) AS qty
-            FROM sales_item_facts
-            WHERE "tenantId" = ${tenantId} AND "dataSourceId" = ${dataSourceId}
-            GROUP BY "docExternalId"
-          ) a
-          WHERE f."tenantId" = ${tenantId}
-            AND f."dataSourceId" = ${dataSourceId}
-            AND f."docExternalId" = a."docExternalId"
-        `);
-
-        // 4) Денний роллап по клієнтах (для списку клієнтів).
-        await tx.$executeRaw(Prisma.sql`
-          INSERT INTO customer_daily_stats
-            ("tenantId", "dataSourceId", "partnerExternalId", "day",
-             "ordersCount", "salesSum", "returnsSum", "cogs", "firstSaleAt", "lastSaleAt")
-          SELECT
-            ${tenantId}, ${dataSourceId}, "partnerExternalId", "dateTime"::date,
-            (COUNT(*) FILTER (WHERE kind <> 'RETURN'))::int,
-            COALESCE(SUM("docSum") FILTER (WHERE kind <> 'RETURN'), 0),
-            COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETURN'), 0),
-            -- Собівартість нетто: повернутий товар віднімається.
-            COALESCE(SUM(CASE WHEN kind = 'RETURN' THEN -cogs ELSE cogs END), 0),
-            MIN("dateTime") FILTER (WHERE kind <> 'RETURN'),
-            MAX("dateTime") FILTER (WHERE kind <> 'RETURN')
-          FROM sales_facts
-          WHERE "tenantId" = ${tenantId}
-            AND "dataSourceId" = ${dataSourceId}
-            AND "partnerExternalId" IS NOT NULL
-          GROUP BY "partnerExternalId", "dateTime"::date
-        `);
+        // 3) Середня собівартість, суми по документах і днях клієнтів.
+        await costFacts(tx, tenantId, dataSourceId);
       },
       { timeout: 300_000, maxWait: 10_000 },
     );

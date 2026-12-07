@@ -189,7 +189,7 @@ function Summary({ data }: { data: StockGoodCardDto }) {
     <div className="grid grid-cols-2 gap-2 px-4 py-3 md:grid-cols-3 md:px-5">
       <Stat label="Продано" value={`${fmt.num(s.soldQtty, 2)} ${data.good.unit ?? ''}`} />
       <Stat label="Виторг" value={fmt.money(s.revenue)} />
-      <Stat label="Маржа (зараз)" value={fmt.money(s.margin)} hint={marginPct(s.margin, s.revenue)} valueClass={profitColor(s.margin, '')} />
+      <Stat label="Маржа (стара)" value={fmt.money(s.margin)} hint={marginPct(s.margin, s.revenue)} valueClass={profitColor(s.margin, '')} />
       <Stat
         label="Маржа за середньою"
         value={s.marginAvg === null ? 'рахується…' : fmt.money(s.marginAvg)}
