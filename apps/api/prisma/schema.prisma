@@ -552,6 +552,23 @@ model SalesItemFact {
   @@map("sales_item_facts")
 }
 
+/// Ковзна середньозважена собівартість рядків продажу та повернення (qtty і cogs додатні).
+model ItemAvgCost {
+  tenantId       String
+  dataSourceId   String
+  itemExternalId BigInt
+  docExternalId  BigInt
+  goodExternalId BigInt
+  qtty           Float
+  cogs           Float
+  /// Середньої на дату ще не було: узято перший прихід або довідник.
+  estimated      Boolean @default(false)
+
+  @@id([tenantId, dataSourceId, itemExternalId])
+  @@index([tenantId, dataSourceId, goodExternalId])
+  @@map("item_avg_costs")
+}
+
 /// Денні агрегати по клієнтах для швидкого списку (перебудовується після синку).
 model CustomerDailyStat {
   tenantId          String

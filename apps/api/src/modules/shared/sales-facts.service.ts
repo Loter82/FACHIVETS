@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.module';
+import { AverageCostService } from './average-cost.service';
 import { returnDocPredicateSql, saleDocPredicateSql } from './unipro/doc-sql';
 import { WHOLESALE_DOC_TYPE } from './unipro/doc-types';
 
@@ -17,7 +18,10 @@ export class SalesFactsService implements OnApplicationBootstrap {
   private readonly inFlight = new Map<string, Promise<void>>();
   private readonly dirty = new Set<string>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly averageCosts: AverageCostService,
+  ) {}
 
   /** Первинне наповнення для джерел, у яких факти ще порожні. */
   onApplicationBootstrap(): void {
@@ -35,7 +39,15 @@ export class SalesFactsService implements OnApplicationBootstrap {
           where: { tenantId: s.tenantId, dataSourceId: s.id },
           select: { docExternalId: true },
         });
-        if (!has) await this.rebuild(s.tenantId, s.id);
+        if (!has) {
+          await this.rebuild(s.tenantId, s.id);
+          continue;
+        }
+        const costed = await this.prisma.itemAvgCost.findFirst({
+          where: { tenantId: s.tenantId, dataSourceId: s.id },
+          select: { itemExternalId: true },
+        });
+        if (!costed) await this.averageCosts.rebuild(s.tenantId, s.id);
       }
     } catch (e) {
       this.logger.error(`Backfill failed: ${(e as Error).message}`);
@@ -57,6 +69,8 @@ export class SalesFactsService implements OnApplicationBootstrap {
       do {
         this.dirty.delete(key);
         await this.doRebuild(tenantId, dataSourceId);
+        // Не чекаємо: середня рахується окремо і не затримує факти.
+        void this.averageCosts.rebuild(tenantId, dataSourceId);
       } while (this.dirty.has(key));
     })()
       .catch((e: Error) => {
