@@ -14,13 +14,20 @@
  */
 
 import { createHash } from 'crypto';
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+  OnModuleInit,
+} from '@nestjs/common';
 import type { Prisma, SyncEntity, SyncJobStatus } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.module';
 import type { MssqlCredentials } from '@unipro-crm/shared-types';
 import { CredentialsCipherService } from './credentials-cipher.service';
 import { SalesFactsService } from '../../shared/sales-facts.service';
 import { MssqlAdapterService } from '../infrastructure/mssql-adapter.service';
+import { logOutboundIp } from '../infrastructure/outbound-ip';
 import {
   mapDocument,
   mapDocumentItem,
@@ -90,7 +97,7 @@ function stableStringify(value: unknown): string {
 }
 
 @Injectable()
-export class UniproSyncService {
+export class UniproSyncService implements OnModuleInit {
   private readonly logger = new Logger(UniproSyncService.name);
 
   constructor(
@@ -99,6 +106,10 @@ export class UniproSyncService {
     private readonly mssql: MssqlAdapterService,
     private readonly salesFacts: SalesFactsService,
   ) {}
+
+  onModuleInit(): void {
+    void logOutboundIp(this.logger, 'startup');
+  }
 
   /**
    * Запустити синхронізацію однієї логічної сутності.
@@ -167,6 +178,9 @@ export class UniproSyncService {
     } catch (err) {
       const e = err as Error;
       this.logger.error(`Sync ${entity} failed: ${e.message}`, e.stack);
+      if (e.message.startsWith('Failed to connect')) {
+        void logOutboundIp(this.logger, 'connect failed');
+      }
       await this.prisma.syncJob.update({
         where: { id: job.id },
         data: {
