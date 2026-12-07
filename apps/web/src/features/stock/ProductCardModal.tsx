@@ -252,7 +252,13 @@ function BuyersTable({ buyers }: { buyers: StockCardBuyerDto[] }) {
             <tr key={b.customerId ?? 'retail'} className="hover">
               <td className="text-xs font-medium">
                 {b.customerId ? (
-                  <Link to={`/customers/${b.customerId}`} className="link link-primary link-hover">
+                  <Link
+                    to={`/customers/${b.customerId}`}
+                    // Нова вкладка: картка товару та фільтри списку лишаються на місці.
+                    target="_blank"
+                    rel="noopener"
+                    className="link link-primary link-hover"
+                  >
                     {b.customerName}
                   </Link>
                 ) : (
