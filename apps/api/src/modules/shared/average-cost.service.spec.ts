@@ -5,6 +5,7 @@ import { AverageCostService, moveKind } from './average-cost.service';
 describe('moveKind', () => {
   it.each([
     [1, null, 'ARRIVAL'],
+    [3, null, 'OUT'], // списання
     [6, null, 'OUT'],
     [12, null, 'OUT'],
     [2, 'WHOLESALE', 'SALE'],

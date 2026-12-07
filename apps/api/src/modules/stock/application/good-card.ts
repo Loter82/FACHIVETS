@@ -140,7 +140,11 @@ export function buildGoodCard(
     });
   }
 
-  summary.estimatedPct = salesQtty > 0 ? Math.round((estimatedQtty / salesQtty) * 100) : 0;
+  // Вгору, щоб навіть крихітна частка оцінки не зникла з картки.
+  summary.estimatedPct =
+    salesQtty > 0 && estimatedQtty > 0
+      ? Math.max(1, Math.round((estimatedQtty / salesQtty) * 100))
+      : 0;
   summary.buyersCount = [...buyers.keys()].filter((id) => id !== null).length;
 
   return {

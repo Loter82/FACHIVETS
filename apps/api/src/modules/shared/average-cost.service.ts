@@ -4,8 +4,8 @@ import { PrismaService } from '@/prisma/prisma.module';
 import { averageCost, type MoveKind, type StockMove } from './average-cost';
 
 const ARRIVAL_DOC_TYPE = 1;
-/** Повернення постачальнику (6) і тип 12 (за звіркою залишків — видаток). */
-const OUT_DOC_TYPES = [6, 12];
+/** Списання (3), повернення постачальнику (6), тип 12 (за звіркою — видаток). */
+const OUT_DOC_TYPES = [3, 6, 12];
 const GOODS_BATCH = 500;
 const INSERT_BATCH = 5000;
 

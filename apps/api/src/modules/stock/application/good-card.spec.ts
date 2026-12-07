@@ -134,6 +134,16 @@ describe('buildGoodCard: середньозважена собівартість
     expect(r.summary).toMatchObject({ margin: 80, marginAvg: 100, estimatedPct: 33 });
   });
 
+  it('навіть крихітна частка оцінки видна', () => {
+    const r = buildGoodCard(
+      [line('2026-12-01', { qtty: 1000, estimatedQtty: 1 })],
+      0,
+      'year',
+      NOW,
+    );
+    expect(r.summary.estimatedPct).toBe(1);
+  });
+
   it('неповний розрахунок → marginAvg null', () => {
     const r = buildGoodCard(
       [line('2026-12-01'), line('2026-12-02', { avgCogs: null })],
