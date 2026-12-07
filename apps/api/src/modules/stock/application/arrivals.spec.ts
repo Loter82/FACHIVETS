@@ -13,7 +13,6 @@ const line = (date: string, over: Partial<ArrivalLine> = {}): ArrivalLine => ({
     description: null,
   },
   dateTime: new Date(`${date}T10:00:00Z`),
-  isReturn: false,
   supplierName: 'ТОВ Постач',
   qtty: 10,
   sum: 1000,
@@ -27,16 +26,6 @@ describe('buildArrivals', () => {
       ['2026-12-01', 150],
       ['2026-11-01', 100],
     ]);
-  });
-
-  it('повернення постачальнику віднімається, але не змінює середню ціну', () => {
-    const r = buildArrivals(
-      [line('2026-12-01'), line('2026-12-02', { isReturn: true, qtty: 2, sum: 300 })],
-      'year',
-      NOW,
-    );
-    expect(r.arrivals[0]).toMatchObject({ qtty: -2, sum: -300, price: 150, isReturn: true });
-    expect(r.arrivalsSummary).toEqual({ qtty: 8, sum: 700, avgPrice: 100 });
   });
 
   it('прихід із сумою 0 не занижує середню ціну', () => {

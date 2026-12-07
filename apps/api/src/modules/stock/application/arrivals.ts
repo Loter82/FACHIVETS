@@ -6,11 +6,10 @@ import type {
 } from '@unipro-crm/shared-types';
 import { PERIOD_DAYS } from './good-card';
 
-/** Один прихідний документ (або повернення постачальнику) × цей товар. */
+/** Один прихідний документ × цей товар. */
 export interface ArrivalLine {
   doc: StockCardDocRef;
   dateTime: Date;
-  isReturn: boolean;
   supplierName: string | null;
   qtty: number;
   sum: number;
@@ -29,20 +28,16 @@ export function buildArrivals(
   const arrivals: StockCardArrivalDto[] = lines
     .filter((l) => l.dateTime.getTime() >= from)
     .sort((a, b) => b.dateTime.getTime() - a.dateTime.getTime())
-    .map((l) => {
-      const sign = l.isReturn ? -1 : 1;
-      return {
-        doc: l.doc,
-        isReturn: l.isReturn,
-        supplierName: l.supplierName ?? '—',
-        qtty: sign * Math.abs(l.qtty),
-        price: l.qtty === 0 ? 0 : Math.abs(l.sum / l.qtty),
-        sum: l.sum === 0 ? 0 : sign * Math.abs(l.sum),
-      };
-    });
+    .map((l) => ({
+      doc: l.doc,
+      supplierName: l.supplierName ?? '—',
+      qtty: Math.abs(l.qtty),
+      price: l.qtty === 0 ? 0 : Math.abs(l.sum / l.qtty),
+      sum: Math.abs(l.sum),
+    }));
 
-  // Середня ціна — лише за приходами з сумою: повернення й нульові суми її спотворюють.
-  const priced = arrivals.filter((a) => !a.isReturn && a.sum > 0);
+  // Середня ціна — лише за приходами з сумою: нульові суми її занижують.
+  const priced = arrivals.filter((a) => a.sum > 0);
   const pricedQtty = priced.reduce((acc, a) => acc + a.qtty, 0);
 
   return {

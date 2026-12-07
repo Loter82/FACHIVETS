@@ -170,10 +170,7 @@ export interface StockCardSaleDto {
 
 export interface StockCardArrivalDto {
   doc: StockCardDocRef;
-  /** Повернення постачальнику. */
-  isReturn: boolean;
   supplierName: string;
-  /** Для повернень qtty і sum від'ємні. */
   qtty: number;
   price: number;
   sum: number;

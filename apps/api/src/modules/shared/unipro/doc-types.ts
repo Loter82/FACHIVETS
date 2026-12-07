@@ -8,7 +8,7 @@
  *   3  — Списання
  *   4  — Чек (роздрібний продаж РРО)
  *   5  — Переміщення між складами
- *   6  — Повернення постачальнику
+ *   6  — Повернення від клієнта (підтверджено замовником 2026-12-07)
  *   7  — Внутрішній (ревізія / переоблік)
  *   11 — Повернення від клієнта
  *   14 — Сервісний
@@ -23,7 +23,7 @@ export const DOC_TYPE_LABELS_UK: Record<number, string> = {
   3: 'Списання',
   4: 'Чек',
   5: 'Переміщення',
-  6: 'Повернення постачальнику',
+  6: 'Повернення від клієнта',
   7: 'Внутрішній',
   11: 'Повернення від клієнта',
   14: 'Сервісний',
@@ -40,7 +40,7 @@ export const WHOLESALE_DOC_TYPE = 2 as const;
 export const SALE_DOC_TYPES: readonly number[] = [WHOLESALE_DOC_TYPE, RETAIL_DOC_TYPE] as const;
 
 /** Документи повернень від клієнта (зменшують виторг). */
-export const RETURN_DOC_TYPES: readonly number[] = [11] as const;
+export const RETURN_DOC_TYPES: readonly number[] = [6, 11] as const;
 
 export function docTypeLabel(docType: number): string {
   return DOC_TYPE_LABELS_UK[docType] ?? `Тип ${docType}`;

@@ -16,6 +16,10 @@ describe('unitPrice', () => {
 
   it('у прихідному документі ціна завжди з суми, а не з відпускної', () => {
     expect(unitPrice({ priceOut: 210, sum: 1600, qtty: 10 }, 1)).toBe(160);
-    expect(unitPrice({ priceOut: 210, sum: -320, qtty: -2 }, 6)).toBe(160);
+    expect(unitPrice({ priceOut: 210, sum: -320, qtty: -2 }, 1)).toBe(160);
+  });
+
+  it('у поверненні від покупця (тип 6) лишається відпускна ціна з рядка', () => {
+    expect(unitPrice({ priceOut: 200, sum: 380, qtty: 2 }, 6)).toBe(200);
   });
 });

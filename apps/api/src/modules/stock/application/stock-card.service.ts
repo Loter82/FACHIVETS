@@ -100,7 +100,7 @@ export class StockCardService {
     };
   }
 
-  /** Документи продажу та повернення (є в sales_facts), прихід і повернення постачальнику. */
+  /** Документи продажу та повернення (є в sales_facts), прихід. */
   async document(
     tenantId: string,
     sourceIdOverride: string | undefined,
@@ -122,7 +122,7 @@ export class StockCardService {
     return buildOrderDetails(this.prisma, doc);
   }
 
-  /** Рядок на кожен проведений прихід або повернення постачальнику з цим товаром. */
+  /** Рядок на кожен проведений прихід із цим товаром. */
   private async arrivalLines(
     tenantId: string,
     dataSourceId: string,
@@ -174,7 +174,6 @@ export class StockCardService {
         description: r.description,
       },
       dateTime: r.date_time,
-      isReturn: r.doc_type === 6,
       supplierName: r.supplier_name,
       qtty: r.qtty ?? 0,
       sum: r.sum ?? 0,

@@ -23,7 +23,7 @@ export class SalesFactsService implements OnApplicationBootstrap {
     private readonly averageCosts: AverageCostService,
   ) {}
 
-  /** Первинне наповнення для джерел, у яких факти ще порожні. */
+  /** Наповнення при старті для джерел, у яких факти порожні або застарілі. */
   onApplicationBootstrap(): void {
     setTimeout(() => void this.backfill(), 10_000);
   }
@@ -39,7 +39,7 @@ export class SalesFactsService implements OnApplicationBootstrap {
           where: { tenantId: s.tenantId, dataSourceId: s.id },
           select: { docExternalId: true },
         });
-        if (!has) {
+        if (!has || (await this.hasUncountedReturns(s.tenantId, s.id))) {
           await this.rebuild(s.tenantId, s.id);
           continue;
         }
@@ -52,6 +52,25 @@ export class SalesFactsService implements OnApplicationBootstrap {
     } catch (e) {
       this.logger.error(`Backfill failed: ${(e as Error).message}`);
     }
+  }
+
+  /** Факти пораховані до того, як якийсь тип став вважатися поверненням. */
+  private async hasUncountedReturns(tenantId: string, dataSourceId: string): Promise<boolean> {
+    const rows = await this.prisma.$queryRaw<unknown[]>(Prisma.sql`
+      SELECT d."externalId"
+      FROM mirror_documents d
+      WHERE d."tenantId" = ${tenantId}
+        AND d."dataSourceId" = ${dataSourceId}
+        AND ${returnDocPredicateSql('d')}
+        AND NOT EXISTS (
+          SELECT 1 FROM sales_facts f
+          WHERE f."tenantId" = d."tenantId"
+            AND f."dataSourceId" = d."dataSourceId"
+            AND f."docExternalId" = d."externalId"
+        )
+      LIMIT 1
+    `);
+    return rows.length > 0;
   }
 
   /**
@@ -110,7 +129,8 @@ export class SalesFactsService implements OnApplicationBootstrap {
               WHEN d."docType" = ${WHOLESALE_DOC_TYPE} THEN 'WHOLESALE'
               ELSE 'RETAIL'
             END,
-            COALESCE(d."docSum", 0)
+            -- Повернення зберігаємо додатним: звіти самі його віднімають.
+            CASE WHEN ${isReturn} THEN ABS(COALESCE(d."docSum", 0)) ELSE COALESCE(d."docSum", 0) END
           FROM mirror_documents d
           WHERE d."tenantId" = ${tenantId}
             AND d."dataSourceId" = ${dataSourceId}

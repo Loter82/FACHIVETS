@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { RETAIL_DOC_TYPE, WHOLESALE_DOC_TYPE } from './doc-types';
+import { RETAIL_DOC_TYPE, RETURN_DOC_TYPES, WHOLESALE_DOC_TYPE } from './doc-types';
 
 // Юніпро дублює готівковий продаж двома документами на ту саму суму:
 // Видаткова накладна (docType=2, бек-офіс) + Чек (docType=4, РРО). Без
@@ -53,7 +53,7 @@ export function saleDocPredicateSql(alias = 'd'): Prisma.Sql {
 export function returnDocPredicateSql(alias = 'd'): Prisma.Sql {
   const state = ref(alias, 'state');
   const docType = ref(alias, 'docType');
-  return Prisma.raw(`(${state} = 0 AND ${docType} = 11)`);
+  return Prisma.raw(`(${state} = 0 AND ${docType} IN (${RETURN_DOC_TYPES.join(', ')}))`);
 }
 
 /** Лише оптові продажі (Видаткова, дедуп не потрібен — у неї пари немає). */

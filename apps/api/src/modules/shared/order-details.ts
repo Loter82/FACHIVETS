@@ -3,8 +3,8 @@ import type { CustomerOrderDetailsDto, CustomerOrderItemDto } from '@unipro-crm/
 import type { PrismaService } from '@/prisma/prisma.module';
 import { docTypeLabel } from './unipro/doc-types';
 
-/** Прихід і повернення постачальнику: тут priceOut — відпускна, а не закупівельна. */
-export const PURCHASE_DOC_TYPES: readonly number[] = [1, 6];
+/** Прихід: тут priceOut — відпускна, а не закупівельна. */
+export const PURCHASE_DOC_TYPES: readonly number[] = [1];
 
 /** Unipro часто не записує ціну в рядок документа, лише суму. */
 export function unitPrice(

@@ -446,12 +446,11 @@ function ArrivalsTable({ data, page, onPage, onOpen }: ArrivalsTableProps) {
                   <button type="button" className="text-left hover:underline">
                     {a.doc.docTypeLabel} № {a.doc.docNum ?? '—'}
                   </button>
-                  {a.isReturn && <span className="badge badge-error badge-outline badge-xs ml-1">Повернення</span>}
                 </td>
                 <td className="text-xs">{a.supplierName}</td>
                 <td className="text-right text-xs tabular-nums">{fmt.num(a.qtty, 2)}</td>
                 <td className="text-right text-xs tabular-nums">{fmt.money(a.price, 2)}</td>
-                <td className={`text-right text-xs font-semibold tabular-nums ${a.isReturn ? 'text-error' : ''}`}>
+                <td className="text-right text-xs font-semibold tabular-nums">
                   {fmt.money(a.sum, 2)}
                 </td>
               </tr>

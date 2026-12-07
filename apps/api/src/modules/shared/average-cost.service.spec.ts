@@ -6,7 +6,8 @@ describe('moveKind', () => {
   it.each([
     [1, null, 'ARRIVAL'],
     [3, null, 'OUT'], // списання
-    [6, null, 'OUT'],
+    [6, 'RETURN', 'CUSTOMER_RETURN'],
+    [6, null, null], // непроведене повернення без факту
     [12, null, 'OUT'],
     [2, 'WHOLESALE', 'SALE'],
     [4, 'RETAIL', 'SALE'],
