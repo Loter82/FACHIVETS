@@ -138,3 +138,76 @@ export interface StockAnalyticsResponse {
   deadStock: StockDeadRowDto[];
   shortage: StockShortageRowDto[];
 }
+
+// ---------------------------------------------------------------------------
+// Картка товару
+// ---------------------------------------------------------------------------
+
+export type StockCardPeriod = '90d' | 'year' | 'all';
+
+/** Достатньо для шапки вікна перегляду документа. */
+export interface StockCardDocRef {
+  id: string;
+  docNum: string | null;
+  docTypeLabel: string;
+  dateTime: string;
+  docSum: number;
+  storeName: string | null;
+  description: string | null;
+}
+
+export interface StockCardSaleDto {
+  doc: StockCardDocRef;
+  isReturn: boolean;
+  /** null → роздріб (покупця немає в базі клієнтів). */
+  customerId: string | null;
+  customerName: string;
+  /** Для повернень qtty і sum від'ємні. */
+  qtty: number;
+  price: number;
+  sum: number;
+}
+
+export interface StockCardBuyerDto {
+  customerId: string | null;
+  customerName: string;
+  purchases: number;
+  qtty: number;
+  sum: number;
+  lastPurchaseAt: string | null;
+}
+
+export interface StockCardSummaryDto {
+  soldQtty: number;
+  revenue: number;
+  margin: number;
+  buyersCount: number;
+  /** Повернення — додатні числа. */
+  returnsQtty: number;
+  returnsSum: number;
+}
+
+export interface StockCardMonthDto {
+  /** YYYY-MM */
+  month: string;
+  qtty: number;
+  revenue: number;
+}
+
+export interface StockGoodCardDto {
+  good: {
+    goodId: number;
+    name: string;
+    code: string | null;
+    groupName: string | null;
+    unit: string | null;
+    priceOut: number;
+    totalQtty: number;
+    daysLeft: number | null;
+  };
+  period: StockCardPeriod;
+  summary: StockCardSummaryDto;
+  monthly: StockCardMonthDto[];
+  buyers: StockCardBuyerDto[];
+  sales: StockCardSaleDto[];
+}
