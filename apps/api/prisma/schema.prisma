@@ -533,7 +533,7 @@ model SalesFact {
   @@map("sales_facts")
 }
 
-/// Факти продажів на рівні позиції (лише для зарахованих продажів).
+/// Факти на рівні позиції: зараховані продажі та повернення (повернення з мінусом).
 model SalesItemFact {
   tenantId          String
   dataSourceId      String

@@ -182,7 +182,7 @@ export class StockCardService {
 
   /**
    * Рядок на кожен документ із цим товаром. Дублі «чек + накладна» вже
-   * відсіяні в sales_facts; sales_item_facts не годиться, бо без повернень.
+   * відсіяні в sales_facts.
    */
   private async lines(
     tenantId: string,

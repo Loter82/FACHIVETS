@@ -54,7 +54,7 @@ export class SalesFactsService implements OnApplicationBootstrap {
     }
   }
 
-  /** Факти пораховані до того, як якийсь тип став вважатися поверненням. */
+  /** Факти пораховані старою логікою: позицій якогось повернення в них немає. */
   private async hasUncountedReturns(tenantId: string, dataSourceId: string): Promise<boolean> {
     const rows = await this.prisma.$queryRaw<unknown[]>(Prisma.sql`
       SELECT d."externalId"
@@ -62,11 +62,17 @@ export class SalesFactsService implements OnApplicationBootstrap {
       WHERE d."tenantId" = ${tenantId}
         AND d."dataSourceId" = ${dataSourceId}
         AND ${returnDocPredicateSql('d')}
+        AND EXISTS (
+          SELECT 1 FROM mirror_document_items i
+          WHERE i."tenantId" = d."tenantId"
+            AND i."dataSourceId" = d."dataSourceId"
+            AND i."externalDocId" = d."externalId"
+        )
         AND NOT EXISTS (
-          SELECT 1 FROM sales_facts f
-          WHERE f."tenantId" = d."tenantId"
-            AND f."dataSourceId" = d."dataSourceId"
-            AND f."docExternalId" = d."externalId"
+          SELECT 1 FROM sales_item_facts s
+          WHERE s."tenantId" = d."tenantId"
+            AND s."dataSourceId" = d."dataSourceId"
+            AND s."docExternalId" = d."externalId"
         )
       LIMIT 1
     `);
@@ -137,21 +143,24 @@ export class SalesFactsService implements OnApplicationBootstrap {
             AND (${isSale} OR ${isReturn})
         `);
 
-        // 2) Позиції лише зарахованих продажів; фільтр через готові факти (без EXISTS).
+        // 2) Позиції зарахованих продажів і повернень (повернення з мінусом, щоб
+        // суми по товарах виходили нетто); фільтр через готові факти (без EXISTS).
         await tx.$executeRaw(Prisma.sql`
           INSERT INTO sales_item_facts
             ("tenantId", "dataSourceId", "itemExternalId", "docExternalId", "partnerExternalId",
              "dateTime", "goodExternalId", "qtty", "revenue", "cogs")
           SELECT
             ${tenantId}, ${dataSourceId}, i."externalId", i."externalDocId", f."partnerExternalId",
-            f."dateTime", i."externalGoodId", i.qtty, i.sum,
-            i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0)
+            f."dateTime", i."externalGoodId",
+            CASE WHEN f.kind = 'RETURN' THEN -ABS(i.qtty) ELSE i.qtty END,
+            CASE WHEN f.kind = 'RETURN' THEN -ABS(i.sum) ELSE i.sum END,
+            CASE WHEN f.kind = 'RETURN' THEN -1 * ABS(i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0))
+                 ELSE i.qtty * COALESCE(NULLIF(i."priceIn", 0), g."priceIn", 0) END
           FROM mirror_document_items i
           JOIN sales_facts f
             ON f."tenantId" = i."tenantId"
             AND f."dataSourceId" = i."dataSourceId"
             AND f."docExternalId" = i."externalDocId"
-            AND f.kind <> 'RETURN'
           LEFT JOIN mirror_goods g
             ON g."tenantId" = i."tenantId"
             AND g."dataSourceId" = i."dataSourceId"
@@ -160,10 +169,12 @@ export class SalesFactsService implements OnApplicationBootstrap {
             AND i."dataSourceId" = ${dataSourceId}
         `);
 
-        // 3) Собівартість і кількість — з позицій у документ.
+        // 3) Собівартість і кількість — з позицій у документ (у повернень додатні,
+        // як і docSum).
         await tx.$executeRaw(Prisma.sql`
           UPDATE sales_facts f
-          SET cogs = a.cogs, "itemsQty" = a.qty
+          SET cogs = CASE WHEN f.kind = 'RETURN' THEN ABS(a.cogs) ELSE a.cogs END,
+              "itemsQty" = CASE WHEN f.kind = 'RETURN' THEN ABS(a.qty) ELSE a.qty END
           FROM (
             SELECT "docExternalId", SUM(cogs) AS cogs, SUM(qtty) AS qty
             FROM sales_item_facts
@@ -185,7 +196,8 @@ export class SalesFactsService implements OnApplicationBootstrap {
             (COUNT(*) FILTER (WHERE kind <> 'RETURN'))::int,
             COALESCE(SUM("docSum") FILTER (WHERE kind <> 'RETURN'), 0),
             COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETURN'), 0),
-            COALESCE(SUM(cogs) FILTER (WHERE kind <> 'RETURN'), 0),
+            -- Собівартість нетто: повернутий товар віднімається.
+            COALESCE(SUM(CASE WHEN kind = 'RETURN' THEN -cogs ELSE cogs END), 0),
             MIN("dateTime") FILTER (WHERE kind <> 'RETURN'),
             MAX("dateTime") FILTER (WHERE kind <> 'RETURN')
           FROM sales_facts

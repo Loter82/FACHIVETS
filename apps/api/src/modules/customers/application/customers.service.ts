@@ -17,6 +17,7 @@ import { PrismaService } from '@/prisma/prisma.module';
 import { DataSourceResolverService } from '../../shared/data-source-resolver.service';
 import { buildOrderDetails } from '../../shared/order-details';
 import { docTypeLabel } from '../../shared/unipro/doc-types';
+import { netProfit } from '../../shared/profit';
 
 interface AggRow {
   partner_id: number;
@@ -297,7 +298,7 @@ export class CustomersService {
         COUNT(*) FILTER (WHERE kind <> 'RETURN') AS orders_count,
         COALESCE(SUM("docSum") FILTER (WHERE kind <> 'RETURN'), 0) AS sales_sum,
         COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETURN'), 0) AS returns_sum,
-        COALESCE(SUM(cogs) FILTER (WHERE kind <> 'RETURN'), 0) AS cogs,
+        COALESCE(SUM(CASE WHEN kind = 'RETURN' THEN -cogs ELSE cogs END), 0) AS cogs,
         MIN("dateTime") FILTER (WHERE kind <> 'RETURN') AS first_at,
         MAX("dateTime") FILTER (WHERE kind <> 'RETURN') AS last_at,
         COUNT(DISTINCT "storeId") FILTER (WHERE kind <> 'RETURN') AS unique_stores
@@ -313,8 +314,7 @@ export class CustomersService {
     const netRevenue = salesSum - returnsSum;
     const avgOrderValue = ordersCount > 0 ? salesSum / ordersCount : 0;
     const cogs = Number(r?.cogs ?? 0);
-    const grossProfit = salesSum - cogs;
-    const marginPct = salesSum > 0 ? (grossProfit / salesSum) * 100 : null;
+    const { grossProfit, marginPct } = netProfit(salesSum, returnsSum, cogs);
     const firstAt = r?.first_at ?? null;
     const lastAt = r?.last_at ?? null;
     const daysSinceLastPurchase =
@@ -343,8 +343,7 @@ export class CustomersService {
     const netRevenue = salesSum - returnsSum;
     const avgOrderValue = ordersCount > 0 ? salesSum / ordersCount : 0;
     const cogs = Number(r.cogs ?? 0);
-    const grossProfit = salesSum - cogs;
-    const marginPct = salesSum > 0 ? (grossProfit / salesSum) * 100 : null;
+    const { grossProfit, marginPct } = netProfit(salesSum, returnsSum, cogs);
     return {
       id: r.id,
       externalId: r.external_id,
@@ -411,7 +410,7 @@ export class CustomersService {
         COUNT(*) FILTER (WHERE kind <> 'RETURN') AS orders_count,
         COALESCE(SUM("docSum") FILTER (WHERE kind <> 'RETURN'), 0) AS sales_sum,
         COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETURN'), 0) AS returns_sum,
-        COALESCE(SUM(cogs) FILTER (WHERE kind <> 'RETURN'), 0) AS cogs
+        COALESCE(SUM(CASE WHEN kind = 'RETURN' THEN -cogs ELSE cogs END), 0) AS cogs
       FROM sales_facts
       WHERE "tenantId" = ${tenantId}
         AND "dataSourceId" = ${dataSourceId}
@@ -427,8 +426,7 @@ export class CustomersService {
       const salesSum = Number(r.sales_sum ?? 0);
       const returnsSum = Number(r.returns_sum ?? 0);
       const cogs = Number(r.cogs ?? 0);
-      const grossProfit = salesSum - cogs;
-      const marginPct = salesSum > 0 ? (grossProfit / salesSum) * 100 : null;
+      const { grossProfit, marginPct } = netProfit(salesSum, returnsSum, cogs);
       return {
         month: r.month.toISOString(),
         ordersCount,

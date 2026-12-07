@@ -16,6 +16,7 @@ import type {
 import { PrismaService } from '@/prisma/prisma.module';
 import { DataSourceResolverService } from '../../shared/data-source-resolver.service';
 import { saleDocPredicateSql } from '../../shared/unipro/doc-sql';
+import { netProfit } from '../../shared/profit';
 
 interface PeriodRange {
   from: Date;
@@ -50,6 +51,7 @@ interface TopCustomerRow {
   card_number: string | null;
   orders_count: bigint;
   revenue: number | string | null;
+  returns_sum: number | string | null;
   cogs: number | string | null;
 }
 
@@ -108,19 +110,18 @@ export class DashboardService {
     const itemsSold = Number(cur?.items_sold ?? 0);
     const returnsSum = Number(cur?.returns_sum ?? 0);
     const cogs = Number(cur?.cogs ?? 0);
-    const grossProfit = revenue - cogs;
-    const marginPct = revenue > 0 ? (grossProfit / revenue) * 100 : null;
+    const { grossProfit, marginPct } = netProfit(revenue, returnsSum, cogs);
 
     const prevRevenue = prev ? Number(prev.revenue ?? 0) : null;
     const prevOrders = prev ? Number(prev.orders_count ?? 0) : null;
     const prevAvg = prev && prevOrders! > 0 ? prevRevenue! / prevOrders! : prev ? 0 : null;
     const prevUnique = prev ? Number(prev.unique_customers ?? 0) : null;
     const prevCogs = prev ? Number(prev.cogs ?? 0) : null;
-    const prevGrossProfit = prev ? (prevRevenue ?? 0) - (prevCogs ?? 0) : null;
-    const prevMarginPct =
-      prev && prevRevenue && prevRevenue > 0
-        ? ((prevGrossProfit ?? 0) / prevRevenue) * 100
-        : null;
+    const prevNet = prev
+      ? netProfit(prevRevenue ?? 0, Number(prev.returns_sum ?? 0), prevCogs ?? 0)
+      : null;
+    const prevGrossProfit = prevNet?.grossProfit ?? null;
+    const prevMarginPct = prevNet?.marginPct ?? null;
 
     return {
       period,
@@ -167,7 +168,7 @@ export class DashboardService {
         COUNT(*) FILTER (WHERE kind = 'RETAIL') AS retail_orders,
         COALESCE(SUM("docSum") FILTER (WHERE kind = 'WHOLESALE'), 0) AS wholesale_revenue,
         COUNT(*) FILTER (WHERE kind = 'WHOLESALE') AS wholesale_orders,
-        COALESCE(SUM(cogs) FILTER (WHERE kind <> 'RETURN'), 0) AS cogs
+        COALESCE(SUM(CASE WHEN kind = 'RETURN' THEN -cogs ELSE cogs END), 0) AS cogs
       FROM sales_facts
       WHERE "tenantId" = ${tenantId}
         AND "dataSourceId" = ${dataSourceId}
@@ -272,22 +273,23 @@ export class DashboardService {
       WITH top AS (
         SELECT
           "partnerExternalId" AS partner_id,
-          COUNT(*) AS orders_count,
-          COALESCE(SUM("docSum"), 0) AS revenue,
-          COALESCE(SUM(cogs), 0) AS cogs
+          COUNT(*) FILTER (WHERE kind <> 'RETURN') AS orders_count,
+          COALESCE(SUM("docSum") FILTER (WHERE kind <> 'RETURN'), 0) AS revenue,
+          COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETURN'), 0) AS returns_sum,
+          COALESCE(SUM(CASE WHEN kind = 'RETURN' THEN -cogs ELSE cogs END), 0) AS cogs
         FROM sales_facts
         WHERE "tenantId" = ${tenantId}
           AND "dataSourceId" = ${dataSourceId}
-          AND kind <> 'RETURN'
           AND "partnerExternalId" > 0
           AND "dateTime" >= ${range.from}
           AND "dateTime" < ${range.to}
         GROUP BY "partnerExternalId"
+        HAVING COUNT(*) FILTER (WHERE kind <> 'RETURN') > 0
         ORDER BY revenue DESC
         LIMIT ${limit}
       )
       SELECT t.partner_id, p."displayName" AS display_name, p."cardNumber" AS card_number,
-             t.orders_count, t.revenue, t.cogs
+             t.orders_count, t.revenue, t.returns_sum, t.cogs
       FROM top t
       LEFT JOIN mirror_partners p
         ON p."tenantId" = ${tenantId}
@@ -299,7 +301,7 @@ export class DashboardService {
     return rows.map((r) => {
       const revenue = Number(r.revenue ?? 0);
       const cogs = Number(r.cogs ?? 0);
-      const grossProfit = revenue - cogs;
+      const { grossProfit, marginPct } = netProfit(revenue, Number(r.returns_sum ?? 0), cogs);
       return {
         partnerId: r.partner_id,
         displayName: r.display_name ?? `Партнер #${r.partner_id}`,
@@ -308,7 +310,7 @@ export class DashboardService {
         revenue,
         cogs,
         grossProfit,
-        marginPct: revenue > 0 ? (grossProfit / revenue) * 100 : null,
+        marginPct,
       };
     });
   }
@@ -396,7 +398,7 @@ export class DashboardService {
           COUNT(*) FILTER (WHERE kind <> 'RETURN') AS orders_count,
           COALESCE(SUM("docSum") FILTER (WHERE kind <> 'RETURN'), 0) AS revenue,
           COALESCE(SUM("docSum") FILTER (WHERE kind = 'RETURN'), 0) AS returns_sum,
-          COALESCE(SUM(cogs) FILTER (WHERE kind <> 'RETURN'), 0) AS cogs,
+          COALESCE(SUM(CASE WHEN kind = 'RETURN' THEN -cogs ELSE cogs END), 0) AS cogs,
           MAX("dateTime") FILTER (WHERE kind <> 'RETURN') AS last_purchase_at
         FROM sales_facts
         WHERE "tenantId" = ${tenantId}
@@ -441,7 +443,7 @@ export class DashboardService {
       const revenue = Number(r.revenue ?? 0);
       const returnsSum = Number(r.returns_sum ?? 0);
       const cogs = Number(r.cogs ?? 0);
-      const grossProfit = revenue - cogs;
+      const { grossProfit, marginPct } = netProfit(revenue, returnsSum, cogs);
       return {
         partnerId: r.partner_id,
         customerId: r.customer_id,
@@ -453,7 +455,7 @@ export class DashboardService {
         netRevenue: revenue - returnsSum,
         cogs,
         grossProfit,
-        marginPct: revenue > 0 ? (grossProfit / revenue) * 100 : null,
+        marginPct,
         lastPurchaseAt: r.last_purchase_at ? r.last_purchase_at.toISOString() : null,
       };
     });
@@ -503,7 +505,7 @@ export class DashboardService {
             COALESCE(SUM(qtty), 0) AS qtty,
             COALESCE(SUM(revenue), 0) AS revenue,
             COALESCE(SUM(cogs), 0) AS cogs,
-            COUNT(DISTINCT "docExternalId") AS orders_count
+            COUNT(DISTINCT "docExternalId") FILTER (WHERE qtty > 0) AS orders_count
           FROM sales_item_facts
           WHERE "tenantId" = ${tenantId}
             AND "dataSourceId" = ${dataSourceId}

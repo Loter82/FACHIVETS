@@ -10,7 +10,7 @@ describe('SalesFactsService: перевірка при старті', () => {
   });
   afterEach(() => jest.useRealTimers());
 
-  /** Факти й середні вже є; missing — повернення, яких немає у фактах. */
+  /** Факти й середні вже є; missing — повернення, позицій яких немає у фактах. */
   const start = async (missing: unknown[]) => {
     const transaction = jest.fn(async () => undefined);
     const prisma = {
@@ -26,7 +26,7 @@ describe('SalesFactsService: перевірка при старті', () => {
     return transaction;
   };
 
-  it('перебудовує факти, коли є повернення без факту', async () => {
+  it('перебудовує факти, коли є повернення без позицій у фактах', async () => {
     expect(await start([{ externalId: 5n }])).toHaveBeenCalledTimes(1);
   });
 
