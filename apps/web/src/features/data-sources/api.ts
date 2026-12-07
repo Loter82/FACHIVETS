@@ -78,6 +78,10 @@ function toApiTestPayload(req: TestConnectionRequest): ApiTestPayload {
 }
 
 export const dataSourcesApi = {
+  async outboundIp(): Promise<{ ip: string | null }> {
+    const { data } = await http.get<{ ip: string | null }>('/sync/outbound-ip');
+    return data;
+  },
   async list(): Promise<DataSourceDto[]> {
     const { data } = await http.get<DataSourceDto[]>('/data-sources');
     return data;

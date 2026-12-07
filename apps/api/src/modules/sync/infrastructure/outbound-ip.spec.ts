@@ -1,4 +1,4 @@
-import { logOutboundIp } from './outbound-ip';
+import { fetchOutboundIp, logOutboundIp } from './outbound-ip';
 
 const logger = () => ({ log: jest.fn(), warn: jest.fn() });
 const reply = (body: string, ok = true) =>
@@ -25,5 +25,15 @@ describe('logOutboundIp', () => {
     }) as unknown as typeof fetch;
     await expect(logOutboundIp(l, 'startup', down)).resolves.toBeUndefined();
     expect(l.warn).toHaveBeenCalledWith('Outbound IP unknown (startup): timeout');
+  });
+});
+
+describe('fetchOutboundIp', () => {
+  it('повертає адресу без пробілів', async () => {
+    await expect(fetchOutboundIp(reply(' 203.0.113.7\n'))).resolves.toBe('203.0.113.7');
+  });
+
+  it('відхиляє відповідь з помилкою', async () => {
+    await expect(fetchOutboundIp(reply('203.0.113.7', false))).rejects.toThrow();
   });
 });

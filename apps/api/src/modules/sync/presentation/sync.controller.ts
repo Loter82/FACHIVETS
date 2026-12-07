@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '@/modules/auth/infrastructure/guards/jwt-auth.guar
 import { DataSourceResolverService } from '@/modules/shared/data-source-resolver.service';
 import { SyncSchedulerService } from '../application/sync-scheduler.service';
 import { UniproSyncService } from '../application/unipro-sync.service';
+import { fetchOutboundIp } from '../infrastructure/outbound-ip';
 import { RunEntitySyncDto } from './dto/sync.dto';
 
 @ApiTags('sync')
@@ -67,6 +68,13 @@ export class SyncController {
       );
     });
     return { sourceId };
+  }
+
+  /** Адреса для білого списку брандмауера SQL-сервера; null — не вдалося визначити. */
+  @Roles('OWNER', 'ADMIN')
+  @Get('outbound-ip')
+  async outboundIp(): Promise<{ ip: string | null }> {
+    return { ip: await fetchOutboundIp().catch(() => null) };
   }
 
   /** Зведений статус по сутностях + лічильники mirror-таблиць. */

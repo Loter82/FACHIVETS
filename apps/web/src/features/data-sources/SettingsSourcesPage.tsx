@@ -8,6 +8,7 @@ import type {
   TestConnectionResponse,
 } from '@unipro-crm/shared-types';
 import { dataSourcesApi } from './api';
+import { OutboundIpCard } from './OutboundIpCard';
 
 type FormValues = {
   name: string;
@@ -66,6 +67,8 @@ export function SettingsSourcesPage() {
           MSSQL-користувача з роллю <code>db_datareader</code> для цього CRM.
         </span>
       </div>
+
+      <OutboundIpCard />
 
       {sources.isLoading && <div className="loading loading-spinner loading-md" />}
 
