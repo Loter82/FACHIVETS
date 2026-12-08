@@ -61,6 +61,10 @@ export class AutoSyncCronService implements OnModuleInit, OnModuleDestroy {
    * Одна помилка на одному джерелі не блокує решту.
    */
   private async tick(): Promise<void> {
+    await this.sync.reapStaleJobs().catch((err: Error) => {
+      this.logger.warn(`AutoSync tick — cannot close stale jobs: ${err.message}`);
+    });
+
     let sources;
     try {
       sources = await this.prisma.dataSource.findMany({

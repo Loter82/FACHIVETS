@@ -46,6 +46,8 @@ const DOC_BATCH_SIZE = 500;
 const REF_WRITE_BATCH_SIZE = 1000;
 const TX_TIMEOUT_MS = 120_000; // bulk-завантаження довідників на Supabase direct connection.
 const TX_OPTS = { timeout: TX_TIMEOUT_MS, maxWait: 30_000 } as const;
+/** Довше за це «виконується» без живого виконавця — завдання покинуте. */
+const STALE_JOB_MS = 10 * 60_000;
 
 /** Стратегії, які видно у SyncCursor.strategy і в результаті job. */
 export type SyncStrategy = 'HASH_DIFF' | 'ROWVERSION' | 'FULL';
@@ -99,6 +101,8 @@ function stableStringify(value: unknown): string {
 @Injectable()
 export class UniproSyncService implements OnModuleInit {
   private readonly logger = new Logger(UniproSyncService.name);
+  /** Завдання, які просто зараз виконує цей процес. */
+  private readonly activeJobs = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -141,6 +145,7 @@ export class UniproSyncService implements OnModuleInit {
       },
     });
     const t0 = Date.now();
+    this.activeJobs.add(job.id);
     try {
       const out = await this.dispatch(entity, ctx, creds);
       const finishedAt = new Date();
@@ -201,7 +206,30 @@ export class UniproSyncService implements OnModuleInit {
         durationMs: Date.now() - t0,
         errorMessage: e.message,
       };
+    } finally {
+      this.activeJobs.delete(job.id);
     }
+  }
+
+  /**
+   * Перезапуск сервера (напр. деплой) обриває синк, і його завдання назавжди
+   * лишається RUNNING: дашборд крутить спінер, а автосинк не стартує.
+   * Поріг по часу потрібен, бо під час деплою старий контейнер ще живий.
+   */
+  async reapStaleJobs(): Promise<void> {
+    const { count } = await this.prisma.syncJob.updateMany({
+      where: {
+        status: 'RUNNING',
+        startedAt: { lt: new Date(Date.now() - STALE_JOB_MS) },
+        id: { notIn: [...this.activeJobs] },
+      },
+      data: {
+        status: 'FAILED',
+        finishedAt: new Date(),
+        errorMessage: 'Перервано перезапуском сервера',
+      },
+    });
+    if (count > 0) this.logger.warn(`Closed ${count} stale sync job(s)`);
   }
 
   /** Послідовно синхронізувати всі довідники + документи. */
