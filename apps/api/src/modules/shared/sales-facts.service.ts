@@ -3,8 +3,11 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.module';
 import { AverageCostService } from './average-cost.service';
 import { costFacts, lockSource } from './facts-cost';
-import { returnDocPredicateSql, saleDocPredicateSql } from './unipro/doc-sql';
+import { returnDocPredicateSql, saleDocFastPredicateSql } from './unipro/doc-sql';
 import { WHOLESALE_DOC_TYPE } from './unipro/doc-types';
+
+/** Перебудова фактів важка, тож після синків вона йде не частіше за цей інтервал. */
+const MIN_REBUILD_INTERVAL_MS = 5 * 60_000;
 
 /**
  * Факти продажів (sales_facts / sales_item_facts) + роллап customer_daily_stats.
@@ -18,6 +21,8 @@ export class SalesFactsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(SalesFactsService.name);
   private readonly inFlight = new Map<string, Promise<void>>();
   private readonly dirty = new Set<string>();
+  private readonly lastDone = new Map<string, number>();
+  private readonly timers = new Map<string, NodeJS.Timeout>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -99,14 +104,38 @@ export class SalesFactsService implements OnApplicationBootstrap {
       .catch((e: Error) => {
         this.logger.error(`Sales facts rebuild failed: ${e.message}`, e.stack);
       })
-      .finally(() => this.inFlight.delete(key));
+      .finally(() => {
+        this.inFlight.delete(key);
+        this.lastDone.set(key, Date.now());
+      });
     this.inFlight.set(key, p);
     return p;
   }
 
+  /**
+   * Перебудова після синку: не частіше ніж раз на MIN_REBUILD_INTERVAL_MS.
+   * Запити всередині вікна зливаються в один відкладений запуск, тож часті
+   * синки не накладають важкі перерахунки один на одного.
+   */
+  scheduleRebuild(tenantId: string, dataSourceId: string): void {
+    const key = `${tenantId}:${dataSourceId}`;
+    if (this.timers.has(key)) return;
+    const wait = Math.max(0, (this.lastDone.get(key) ?? 0) + MIN_REBUILD_INTERVAL_MS - Date.now());
+    if (wait === 0) {
+      void this.rebuild(tenantId, dataSourceId);
+      return;
+    }
+    const timer = setTimeout(() => {
+      this.timers.delete(key);
+      void this.rebuild(tenantId, dataSourceId);
+    }, wait);
+    timer.unref?.();
+    this.timers.set(key, timer);
+  }
+
   private async doRebuild(tenantId: string, dataSourceId: string): Promise<void> {
     const t0 = Date.now();
-    const isSale = saleDocPredicateSql('d');
+    const isSale = saleDocFastPredicateSql('d', tenantId, dataSourceId);
     const isReturn = returnDocPredicateSql('d');
 
     // Усе в одній транзакції: читачі бачать або старий, або новий зріз (MVCC).

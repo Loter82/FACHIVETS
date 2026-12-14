@@ -3,6 +3,43 @@ import type { PrismaService } from '@/prisma/prisma.module';
 import type { AverageCostService } from './average-cost.service';
 import { SalesFactsService } from './sales-facts.service';
 
+describe('SalesFactsService: не частіше ніж раз на 5 хвилин', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.useRealTimers());
+
+  const make = () => {
+    const transaction = jest.fn(async () => undefined);
+    const prisma = { $transaction: transaction } as unknown as PrismaService;
+    const costs = { rebuild: async () => undefined } as unknown as AverageCostService;
+    return { svc: new SalesFactsService(prisma, costs), transaction };
+  };
+  const MIN = 5 * 60_000;
+
+  it('перший запит виконується одразу', async () => {
+    const { svc, transaction } = make();
+    svc.scheduleRebuild('t', 's');
+    await jest.advanceTimersByTimeAsync(0);
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('серія запитів одразу після перебудови зливається в одну відкладену', async () => {
+    const { svc, transaction } = make();
+    svc.scheduleRebuild('t', 's');
+    await jest.advanceTimersByTimeAsync(0);
+    svc.scheduleRebuild('t', 's');
+    svc.scheduleRebuild('t', 's');
+    await jest.advanceTimersByTimeAsync(MIN - 1000);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(transaction).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(MIN * 2);
+    expect(transaction).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('SalesFactsService: перевірка при старті', () => {
   beforeEach(() => {
     jest.useFakeTimers();

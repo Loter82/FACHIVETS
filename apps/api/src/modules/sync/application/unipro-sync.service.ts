@@ -170,7 +170,7 @@ export class UniproSyncService implements OnModuleInit {
       });
       // Документи/товари змінились → перерахувати агрегати клієнтів у фоні.
       if ((entity === 'DOCUMENTS' || entity === 'GOODS') && out.written > 0) {
-        void this.salesFacts.rebuild(tenantId, dataSourceId);
+        this.salesFacts.scheduleRebuild(tenantId, dataSourceId);
       }
       return {
         jobId: job.id,
@@ -249,7 +249,9 @@ export class UniproSyncService implements OnModuleInit {
     for (const e of order) {
       const r = await this.runEntitySync(tenantId, dataSourceId, e);
       results.push(r);
-      if (r.status === 'FAILED') break;
+      // Збій нашої бази на одній сутності не заважає іншим. Без зв'язку з SQL Server
+      // клієнта решта впаде так само, тож тоді зупиняємось.
+      if (r.status === 'FAILED' && r.errorMessage?.startsWith('Failed to connect')) break;
     }
     return results;
   }
@@ -448,35 +450,30 @@ export class UniproSyncService implements OnModuleInit {
       return { read: mapped.length, written: 0, strategy: 'HASH_DIFF' };
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      /* eslint-disable @typescript-eslint/no-explicit-any */
-      const txDelegate = (tx as any)[modelKey];
-      if (toDeleteIds.length) {
-        await txDelegate.deleteMany({
-          where: {
-            tenantId: ctx.tenantId,
-            dataSourceId: ctx.dataSourceId,
-            externalId: { in: toDeleteIds },
-          },
+    // Кожна частина — окрема коротка транзакція (delete-and-insert для змінених і нових).
+    // Однієї великої на 120 с було замало, коли база гальмує. Обрив посередині безпечний:
+    // не записані рядки мають інший хеш і наступний синк допише їх.
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    for (let i = 0; i < toDeleteIds.length; i += REF_WRITE_BATCH_SIZE) {
+      const ids = toDeleteIds.slice(i, i + REF_WRITE_BATCH_SIZE);
+      await this.prisma.$transaction(async (tx) => {
+        await (tx as any)[modelKey].deleteMany({
+          where: { tenantId: ctx.tenantId, dataSourceId: ctx.dataSourceId, externalId: { in: ids } },
         });
-      }
-      if (toWrite.length) {
-        // Delete-and-insert для змінених + нові разом
+      }, TX_OPTS);
+    }
+    for (let i = 0; i < toWrite.length; i += REF_WRITE_BATCH_SIZE) {
+      const part = toWrite.slice(i, i + REF_WRITE_BATCH_SIZE);
+      const ids = toWriteIds.slice(i, i + REF_WRITE_BATCH_SIZE);
+      await this.prisma.$transaction(async (tx) => {
+        const txDelegate = (tx as any)[modelKey];
         await txDelegate.deleteMany({
-          where: {
-            tenantId: ctx.tenantId,
-            dataSourceId: ctx.dataSourceId,
-            externalId: { in: toWriteIds },
-          },
+          where: { tenantId: ctx.tenantId, dataSourceId: ctx.dataSourceId, externalId: { in: ids } },
         });
-        for (let i = 0; i < toWrite.length; i += REF_WRITE_BATCH_SIZE) {
-          await txDelegate.createMany({
-            data: toWrite.slice(i, i + REF_WRITE_BATCH_SIZE),
-          });
-        }
-      }
-      /* eslint-enable @typescript-eslint/no-explicit-any */
-    }, TX_OPTS);
+        await txDelegate.createMany({ data: part });
+      }, TX_OPTS);
+    }
+    /* eslint-enable @typescript-eslint/no-explicit-any */
 
     this.logger.debug(
       `hash-diff ${modelKey}: read=${mapped.length} write=${toWrite.length} delete=${toDeleteIds.length}`,
