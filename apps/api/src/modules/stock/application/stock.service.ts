@@ -15,7 +15,7 @@ import type {
 } from '@unipro-crm/shared-types';
 import { PrismaService } from '@/prisma/prisma.module';
 import { DataSourceResolverService } from '../../shared/data-source-resolver.service';
-import { saleDocPredicateSql } from '../../shared/unipro/doc-sql';
+import { saleDocFastPredicateSql } from '../../shared/unipro/doc-sql';
 
 interface SummaryRow {
   total_skus: bigint;
@@ -349,7 +349,7 @@ export class StockService {
       }
     })();
 
-    const saleP = saleDocPredicateSql('d');
+    const saleP = saleDocFastPredicateSql('d', tenantId, dataSourceId);
 
     // Fallback: коли задано пошук — додатково шукаємо в каталозі товарів
     // (mirror_goods) і показуємо ті, які взагалі відсутні в mirror_store_stock
@@ -554,7 +554,7 @@ export class StockService {
     const dataSourceId = await this.resolver.resolve(tenantId, sourceIdOverride);
     const windowDays = Math.max(1, Math.min(365, q.windowDays ?? 90));
     const limit = Math.max(1, Math.min(100, q.limit ?? 20));
-    const saleP = saleDocPredicateSql('d');
+    const saleP = saleDocFastPredicateSql('d', tenantId, dataSourceId);
 
     const topSql = Prisma.sql`
       SELECT

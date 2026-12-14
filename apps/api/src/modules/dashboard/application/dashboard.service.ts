@@ -15,7 +15,7 @@ import type {
 } from '@unipro-crm/shared-types';
 import { PrismaService } from '@/prisma/prisma.module';
 import { DataSourceResolverService } from '../../shared/data-source-resolver.service';
-import { saleDocPredicateSql } from '../../shared/unipro/doc-sql';
+import { saleDocFastPredicateSql } from '../../shared/unipro/doc-sql';
 import { netProfit } from '../../shared/profit';
 
 interface PeriodRange {
@@ -584,7 +584,7 @@ export class DashboardService {
 
   async diagCogs(tenantId: string, sourceIdOverride?: string) {
     const dataSourceId = await this.resolver.resolve(tenantId, sourceIdOverride);
-    const isSale = saleDocPredicateSql('d');
+    const isSale = saleDocFastPredicateSql('d', tenantId, dataSourceId);
 
     const [counts, samples, payloadKeys, payloadValues, goodsStats, joinedSample] = await Promise.all([
       this.prisma.$queryRaw<
