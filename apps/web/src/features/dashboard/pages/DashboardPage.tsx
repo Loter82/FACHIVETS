@@ -7,6 +7,7 @@ import { DashboardView, PERIODS, type DashboardViewProps } from '../components/D
 import { MobileDashboard } from '../mobile/MobileDashboard';
 import { useDashboardStyle } from '../mobile/style-store';
 import { syncApi } from '@/features/sync/api';
+import { useLiveRefresh } from '@/features/sync/useLiveRefresh';
 import { useAuthStore } from '@/app/auth-store';
 
 /* ─────────────────── Date helpers (container-scoped) ─────────────────── */
@@ -62,6 +63,8 @@ export function DashboardPage() {
     return { from: toIsoDay(customFrom, false), to: toIsoDay(customTo, true) };
   }, [period, customFrom, customTo]);
   const rangeKey = `${range?.from ?? ''}|${range?.to ?? ''}`;
+
+  useLiveRefresh();
 
   const q = useQuery({
     queryKey: ['dashboard-overview', period, rangeKey],

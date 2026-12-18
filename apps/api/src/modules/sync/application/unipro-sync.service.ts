@@ -49,6 +49,7 @@ const TX_OPTS = { timeout: TX_TIMEOUT_MS, maxWait: 30_000 } as const;
 /** Довше за це «виконується» без живого виконавця — завдання покинуте. */
 const STALE_JOB_MS = 10 * 60_000;
 const JOB_RETENTION_MS = 30 * 86_400_000;
+const EMPTY_JOB_RETENTION_MS = 2 * 86_400_000;
 
 /** Стратегії, які видно у SyncCursor.strategy і в результаті job. */
 export type SyncStrategy = 'HASH_DIFF' | 'ROWVERSION' | 'FULL';
@@ -242,6 +243,30 @@ export class UniproSyncService implements OnModuleInit {
       },
     });
     if (count > 0) this.logger.log(`Pruned ${count} old sync job(s)`);
+
+    // Щохвилинні перевірки «нічого не змінилось» в журналі не потрібні довше за пару діб.
+    const { count: empty } = await this.prisma.syncJob.deleteMany({
+      where: {
+        createdAt: { lt: new Date(Date.now() - EMPTY_JOB_RETENTION_MS) },
+        status: 'SUCCESS',
+        recordsWritten: 0,
+      },
+    });
+    if (empty > 0) this.logger.log(`Pruned ${empty} empty sync job(s)`);
+  }
+
+  /**
+   * Швидкий цикл «рілтайму»: лише документи й залишки (довідники міняються рідко).
+   * Документи тягнуться інкрементально по fRV, тож порожній прогін майже нічого не коштує.
+   */
+  async runQuickSync(tenantId: string, dataSourceId: string): Promise<JobResult[]> {
+    const results: JobResult[] = [];
+    for (const e of ['DOCUMENTS', 'STORE_STOCK'] as SyncEntity[]) {
+      const r = await this.runEntitySync(tenantId, dataSourceId, e);
+      results.push(r);
+      if (r.status === 'FAILED' && r.errorMessage?.startsWith('Failed to connect')) break;
+    }
+    return results;
   }
 
   /** Послідовно синхронізувати всі довідники + документи. */

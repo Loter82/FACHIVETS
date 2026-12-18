@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.module';
+import { planSync } from './sync-plan';
 import { UniproSyncService } from './unipro-sync.service';
 
 /**
@@ -28,7 +29,10 @@ export class AutoSyncCronService implements OnModuleInit, OnModuleDestroy {
   private static readonly TICK_MS = 60_000;
   /** Затримка першого tick-у, щоб дати API нормально стартувати (міграції, DI). */
   private static readonly INITIAL_DELAY_MS = 15_000;
+  /** Швидкий цикл (документи + залишки): трохи менше хвилини, щоб tick-и не «промахувались». */
+  private static readonly QUICK_INTERVAL_MS = 55_000;
   private readonly running = new Set<string>();
+  private readonly lastQuickAt = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
   private starter: NodeJS.Timeout | null = null;
 
@@ -92,9 +96,14 @@ export class AutoSyncCronService implements OnModuleInit, OnModuleDestroy {
       if (ds.tenant.status !== 'ACTIVE') continue;
       if (this.running.has(ds.id)) continue;
 
-      const intervalMs = Math.max(5, ds.syncIntervalMinutes) * 60_000;
-      const lastRun = ds.lastAutoRunAt?.getTime() ?? 0;
-      if (now - lastRun < intervalMs) continue;
+      const kind = planSync({
+        now,
+        lastFullAt: ds.lastAutoRunAt?.getTime() ?? 0,
+        lastQuickAt: this.lastQuickAt.get(ds.id) ?? 0,
+        fullIntervalMs: Math.max(5, ds.syncIntervalMinutes) * 60_000,
+        quickIntervalMs: AutoSyncCronService.QUICK_INTERVAL_MS,
+      });
+      if (kind === 'none') continue;
 
       // Захист від подвійного запуску: якщо якийсь job вже в RUNNING (напр.
       // від ручного trigger або legacy BullMQ-воркера) — пропускаємо цей tick.
@@ -111,28 +120,32 @@ export class AutoSyncCronService implements OnModuleInit, OnModuleDestroy {
       if (dbRunning) continue;
 
       this.running.add(ds.id);
-      this.launchSync(ds.tenantId, ds.id);
+      if (kind === 'quick') this.lastQuickAt.set(ds.id, now);
+      this.launchSync(ds.tenantId, ds.id, kind);
     }
   }
 
-  private launchSync(tenantId: string, dataSourceId: string): void {
+  private launchSync(tenantId: string, dataSourceId: string, kind: 'full' | 'quick'): void {
     void (async () => {
       const startedAt = new Date();
       try {
-        // Пишемо lastAutoRunAt ОДРАЗУ — щоб наступні tick-и не стартували
-        // паралельний sync, навіть якщо цей займе довго.
-        await this.prisma.dataSource.update({
-          where: { id: dataSourceId },
-          data: { lastAutoRunAt: startedAt },
-        });
-        this.logger.log(
-          `AutoSync start tenant=${tenantId} ds=${dataSourceId}`,
-        );
-        await this.sync.runFullSync(tenantId, dataSourceId);
+        if (kind === 'full') {
+          // Пишемо lastAutoRunAt ОДРАЗУ — щоб наступні tick-и не стартували
+          // паралельний sync, навіть якщо цей займе довго.
+          await this.prisma.dataSource.update({
+            where: { id: dataSourceId },
+            data: { lastAutoRunAt: startedAt },
+          });
+          this.logger.log(`AutoSync start tenant=${tenantId} ds=${dataSourceId}`);
+          await this.sync.runFullSync(tenantId, dataSourceId);
+        } else {
+          // Швидкий цикл у журнал логів не пише «start»: він іде щохвилини.
+          await this.sync.runQuickSync(tenantId, dataSourceId);
+        }
         const durMs = Date.now() - startedAt.getTime();
-        this.logger.log(
-          `AutoSync done tenant=${tenantId} ds=${dataSourceId} in ${durMs}ms`,
-        );
+        if (kind === 'full') {
+          this.logger.log(`AutoSync done tenant=${tenantId} ds=${dataSourceId} in ${durMs}ms`);
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         this.logger.error(

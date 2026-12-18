@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useLiveRefresh } from '@/features/sync/useLiveRefresh';
 import {
   ChevronLeft,
   ChevronRight,
@@ -35,6 +36,7 @@ const SORT_OPTIONS: Array<{ value: StockSort; label: string }> = [
 ];
 
 export function StockPage() {
+  useLiveRefresh();
   const [tab, setTab] = useState<'items' | 'groups' | 'analytics'>('items');
   const [selectedGoodId, setSelectedGoodId] = useState<number | null>(null);
 

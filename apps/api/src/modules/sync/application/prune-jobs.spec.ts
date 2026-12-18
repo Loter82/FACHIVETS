@@ -10,7 +10,7 @@ describe('pruneOldJobs', () => {
     const prisma = {
       syncJob: {
         deleteMany: async (args: { where: typeof where }) => {
-          where = args.where;
+          where ??= args.where; // перший виклик — загальний 30-денний поріг
           return { count: 7 };
         },
       },
