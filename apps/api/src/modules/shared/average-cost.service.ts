@@ -11,7 +11,8 @@ const ARRIVAL_DOC_TYPE = 1;
 /** Списання (3) і тип 12 (за звіркою — видаток). */
 const OUT_DOC_TYPES = [3, 12];
 const GOODS_BATCH = 500;
-const INSERT_BATCH = 5000;
+/** Postgres приймає не більше 32767 параметрів на запит: 3000 рядків × 8 = 24000. */
+const INSERT_BATCH = 3000;
 
 interface MoveRow {
   good_id: bigint;
