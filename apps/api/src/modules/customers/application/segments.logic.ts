@@ -13,7 +13,7 @@ const TIER_A_SHARE = 0.2;
 const TIER_AB_SHARE = 0.5;
 
 /** Збірні покупці (роздріб без картки) не є клієнтом, якого можна «повернути». */
-const GENERIC_BUYERS = new Set(['покупець основний']);
+const GENERIC_BUYERS = new Set(['покупець основний', 'база']); // «База» — внутрішнє споживання власника
 
 export function isGenericBuyer(name: string | null | undefined): boolean {
   return GENERIC_BUYERS.has((name ?? '').trim().toLowerCase());

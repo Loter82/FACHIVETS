@@ -59,6 +59,7 @@ describe('відбір клієнтів', () => {
   it('збірні покупці не потрапляють у сегменти', () => {
     expect(isGenericBuyer('Покупець основний')).toBe(true);
     expect(isGenericBuyer('  покупець ОСНОВНИЙ ')).toBe(true);
+    expect(isGenericBuyer('База')).toBe(true); // внутрішнє споживання власника
     expect(isGenericBuyer('Шлапак А.В.')).toBe(false);
     const out = classifyCustomers([c(1, { name: 'Покупець основний' }), c(2)], NOW);
     expect(out.map((x) => x.id)).toEqual(['2']);
