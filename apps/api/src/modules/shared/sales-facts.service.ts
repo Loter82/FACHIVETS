@@ -3,11 +3,15 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.module';
 import { AverageCostService } from './average-cost.service';
 import { costFacts, lockSource } from './facts-cost';
+import { analyzeTables, applyFactDiff, type FactTable, shadowTables } from './facts-diff';
 import { returnDocPredicateSql, saleDocFastPredicateSql } from './unipro/doc-sql';
 import { WHOLESALE_DOC_TYPE } from './unipro/doc-types';
 
 /** Перебудова фактів важка, тож після синків вона йде не частіше за цей інтервал. */
 const MIN_REBUILD_INTERVAL_MS = 5 * 60_000;
+
+/** item_avg_costs тут лише читається (її пише AverageCostService). */
+const FACT_TABLES: FactTable[] = ['sales_facts', 'sales_item_facts', 'customer_daily_stats'];
 
 /**
  * Факти продажів (sales_facts / sales_item_facts) + роллап customer_daily_stats.
@@ -144,6 +148,8 @@ export class SalesFactsService implements OnApplicationBootstrap {
         // Ліміт statement_timeout на рівні ролі/пулера ріже довгі INSERT…SELECT.
         await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = 0`);
         await lockSource(tx, tenantId, dataSourceId);
+        // Рахуємо у тимчасових копіях (без запису на диск), у кінці переносимо різницю.
+        await shadowTables(tx, FACT_TABLES, tenantId, dataSourceId, false);
         await tx.$executeRaw(Prisma.sql`
           DELETE FROM sales_item_facts WHERE "tenantId" = ${tenantId} AND "dataSourceId" = ${dataSourceId}`);
         await tx.$executeRaw(Prisma.sql`
@@ -196,7 +202,9 @@ export class SalesFactsService implements OnApplicationBootstrap {
         `);
 
         // 3) Середня собівартість, суми по документах і днях клієнтів.
+        await analyzeTables(tx, FACT_TABLES);
         await costFacts(tx, tenantId, dataSourceId);
+        await applyFactDiff(tx, FACT_TABLES, tenantId, dataSourceId);
       },
       { timeout: 300_000, maxWait: 10_000 },
     );

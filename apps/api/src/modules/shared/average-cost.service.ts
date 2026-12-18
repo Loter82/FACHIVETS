@@ -3,6 +3,9 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.module';
 import { averageCost, type MoveKind, type StockMove } from './average-cost';
 import { costFacts, lockSource } from './facts-cost';
+import { analyzeTables, applyFactDiff, type FactTable, shadowTables } from './facts-diff';
+
+const FACT_TABLES: FactTable[] = ['sales_facts', 'sales_item_facts', 'customer_daily_stats'];
 
 const ARRIVAL_DOC_TYPE = 1;
 /** Списання (3) і тип 12 (за звіркою — видаток). */
@@ -94,11 +97,24 @@ export class AverageCostService {
       async (tx) => {
         await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = 0`);
         await lockSource(tx, tenantId, dataSourceId);
-        await tx.itemAvgCost.deleteMany({ where: { tenantId, dataSourceId } });
+        // Усе рахуємо у тимчасових копіях (без запису на диск); факти копіюємо,
+        // бо costFacts їх оновлює. У кінці у справжні таблиці йде лише різниця.
+        await shadowTables(tx, ['item_avg_costs'], tenantId, dataSourceId, false);
+        await shadowTables(tx, FACT_TABLES, tenantId, dataSourceId, true);
         for (let at = 0; at < costs.length; at += INSERT_BATCH) {
-          await tx.itemAvgCost.createMany({ data: costs.slice(at, at + INSERT_BATCH) });
+          const rows = costs.slice(at, at + INSERT_BATCH).map(
+            (c) => Prisma.sql`(${c.tenantId}, ${c.dataSourceId}, ${c.itemExternalId},
+              ${c.docExternalId}, ${c.goodExternalId}, ${c.qtty}, ${c.cogs}, ${c.estimated ?? false})`,
+          );
+          // Без префікса схеми: це тимчасова копія item_avg_costs.
+          await tx.$executeRaw(Prisma.sql`
+            INSERT INTO item_avg_costs ("tenantId", "dataSourceId", "itemExternalId",
+              "docExternalId", "goodExternalId", "qtty", "cogs", "estimated")
+            VALUES ${Prisma.join(rows)}`);
         }
+        await analyzeTables(tx, ['item_avg_costs']);
         await costFacts(tx, tenantId, dataSourceId);
+        await applyFactDiff(tx, ['item_avg_costs', ...FACT_TABLES], tenantId, dataSourceId);
       },
       { timeout: 300_000, maxWait: 10_000 },
     );

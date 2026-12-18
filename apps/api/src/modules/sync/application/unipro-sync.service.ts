@@ -48,6 +48,7 @@ const TX_TIMEOUT_MS = 120_000; // bulk-завантаження довідник
 const TX_OPTS = { timeout: TX_TIMEOUT_MS, maxWait: 30_000 } as const;
 /** Довше за це «виконується» без живого виконавця — завдання покинуте. */
 const STALE_JOB_MS = 10 * 60_000;
+const JOB_RETENTION_MS = 30 * 86_400_000;
 
 /** Стратегії, які видно у SyncCursor.strategy і в результаті job. */
 export type SyncStrategy = 'HASH_DIFF' | 'ROWVERSION' | 'FULL';
@@ -230,6 +231,17 @@ export class UniproSyncService implements OnModuleInit {
       },
     });
     if (count > 0) this.logger.warn(`Closed ${count} stale sync job(s)`);
+  }
+
+  /** Журнал синхронізацій росте на сотні рядків на добу; старіше за місяць не потрібне. */
+  async pruneOldJobs(): Promise<void> {
+    const { count } = await this.prisma.syncJob.deleteMany({
+      where: {
+        createdAt: { lt: new Date(Date.now() - JOB_RETENTION_MS) },
+        status: { not: 'RUNNING' },
+      },
+    });
+    if (count > 0) this.logger.log(`Pruned ${count} old sync job(s)`);
   }
 
   /** Послідовно синхронізувати всі довідники + документи. */

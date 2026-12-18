@@ -37,6 +37,8 @@ export class AutoSyncCronService implements OnModuleInit, OnModuleDestroy {
     private readonly sync: UniproSyncService,
   ) {}
 
+  private lastPruneAt = 0;
+
   onModuleInit(): void {
     this.starter = setTimeout(() => {
       void this.tick();
@@ -64,6 +66,13 @@ export class AutoSyncCronService implements OnModuleInit, OnModuleDestroy {
     await this.sync.reapStaleJobs().catch((err: Error) => {
       this.logger.warn(`AutoSync tick — cannot close stale jobs: ${err.message}`);
     });
+
+    if (Date.now() - this.lastPruneAt > 6 * 3_600_000) {
+      this.lastPruneAt = Date.now();
+      await this.sync.pruneOldJobs().catch((err: Error) => {
+        this.logger.warn(`AutoSync tick — cannot prune old jobs: ${err.message}`);
+      });
+    }
 
     let sources;
     try {
