@@ -8,3 +8,4 @@ export * from './stock';
 export * from './sync';
 export * from './tenant';
 export * from './user';
+export * from './segments';

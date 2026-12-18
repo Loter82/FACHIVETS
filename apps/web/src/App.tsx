@@ -10,6 +10,7 @@ import { StockPage } from '@/features/stock/StockPage';
 import { SettingsSourcesPage } from '@/features/data-sources/SettingsSourcesPage';
 import { SchemaInspectorPage } from '@/features/data-sources/SchemaInspectorPage';
 import { SyncPage } from '@/features/sync/SyncPage';
+import { SegmentsPage } from '@/features/segments/SegmentsPage';
 import { PlaceholderPage } from '@/pages/PlaceholderPage';
 import { PlatformLayout } from '@/features/platform/PlatformLayout';
 import { RequirePlatformAdmin } from '@/features/platform/RequirePlatformAdmin';
@@ -52,7 +53,7 @@ export default function App() {
         <Route path="stock" element={<StockPage />} />
         <Route
           path="segments"
-          element={<PlaceholderPage title="Сегменти" description="RFM, ABC, ручні фільтри" />}
+          element={<SegmentsPage />}
         />
         <Route
           path="campaigns"
