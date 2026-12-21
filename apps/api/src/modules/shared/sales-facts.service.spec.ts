@@ -3,7 +3,7 @@ import type { PrismaService } from '@/prisma/prisma.module';
 import type { AverageCostService } from './average-cost.service';
 import { SalesFactsService } from './sales-facts.service';
 
-describe('SalesFactsService: не частіше ніж раз на 5 хвилин', () => {
+describe('SalesFactsService: не частіше ніж раз на 20 хвилин', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
@@ -16,7 +16,7 @@ describe('SalesFactsService: не частіше ніж раз на 5 хвили
     const costs = { rebuild: async () => undefined } as unknown as AverageCostService;
     return { svc: new SalesFactsService(prisma, costs), transaction };
   };
-  const MIN = 5 * 60_000;
+  const MIN = 20 * 60_000;
 
   it('перший запит виконується одразу', async () => {
     const { svc, transaction } = make();

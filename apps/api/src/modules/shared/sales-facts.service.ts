@@ -8,7 +8,7 @@ import { returnDocPredicateSql, saleDocFastPredicateSql } from './unipro/doc-sql
 import { WHOLESALE_DOC_TYPE } from './unipro/doc-types';
 
 /** Перебудова фактів важка, тож після синків вона йде не частіше за цей інтервал. */
-const MIN_REBUILD_INTERVAL_MS = 5 * 60_000;
+const MIN_REBUILD_INTERVAL_MS = 20 * 60_000; // перерахунок фактів важкий для диска: рідше, ніж синк
 
 /** item_avg_costs тут лише читається (її пише AverageCostService). */
 const FACT_TABLES: FactTable[] = ['sales_facts', 'sales_item_facts', 'customer_daily_stats'];
