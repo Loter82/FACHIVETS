@@ -1,5 +1,6 @@
 import type { PrismaService } from '@/prisma/prisma.module';
 import type { SalesFactsService } from '../../shared/sales-facts.service';
+import type { SalesFeedService } from '../../telegram/application/sales-feed.service';
 import type { MssqlAdapterService } from '../infrastructure/mssql-adapter.service';
 import type { CredentialsCipherService } from './credentials-cipher.service';
 import { UniproSyncService } from './unipro-sync.service';
@@ -20,6 +21,7 @@ describe('pruneOldJobs', () => {
       {} as CredentialsCipherService,
       {} as MssqlAdapterService,
       {} as SalesFactsService,
+      { notifyNewSales: async () => undefined } as unknown as SalesFeedService,
     );
     await service.pruneOldJobs();
     const days = (Date.now() - where!.createdAt.lt.getTime()) / 86_400_000;

@@ -26,6 +26,7 @@ import { PrismaService } from '@/prisma/prisma.module';
 import type { MssqlCredentials } from '@unipro-crm/shared-types';
 import { CredentialsCipherService } from './credentials-cipher.service';
 import { SalesFactsService } from '../../shared/sales-facts.service';
+import { SalesFeedService } from '../../telegram/application/sales-feed.service';
 import { MssqlAdapterService } from '../infrastructure/mssql-adapter.service';
 import { logOutboundIp } from '../infrastructure/outbound-ip';
 import {
@@ -111,6 +112,7 @@ export class UniproSyncService implements OnModuleInit {
     private readonly cipher: CredentialsCipherService,
     private readonly mssql: MssqlAdapterService,
     private readonly salesFacts: SalesFactsService,
+    private readonly salesFeed: SalesFeedService,
   ) {}
 
   onModuleInit(): void {
@@ -264,9 +266,22 @@ export class UniproSyncService implements OnModuleInit {
     for (const e of ['DOCUMENTS', 'STORE_STOCK'] as SyncEntity[]) {
       const r = await this.runEntitySync(tenantId, dataSourceId, e);
       results.push(r);
+      this.notifyFeed(tenantId, dataSourceId, e, r);
       if (r.status === 'FAILED' && r.errorMessage?.startsWith('Failed to connect')) break;
     }
     return results;
+  }
+
+  /** Після успішного синку документів — розіслати нові продажі в Telegram (у фоні, без впливу на синк). */
+  private notifyFeed(tenantId: string, dataSourceId: string, entity: SyncEntity, r: JobResult): void {
+    if (entity !== 'DOCUMENTS' || r.status !== 'SUCCESS') return;
+    try {
+      void this.salesFeed.notifyNewSales(tenantId, dataSourceId)?.catch((err: Error) => {
+        this.logger.warn(`Sales feed failed: ${err.message}`);
+      });
+    } catch (err) {
+      this.logger.warn(`Sales feed failed: ${(err as Error).message}`);
+    }
   }
 
   /** Послідовно синхронізувати всі довідники + документи. */
@@ -286,6 +301,7 @@ export class UniproSyncService implements OnModuleInit {
     for (const e of order) {
       const r = await this.runEntitySync(tenantId, dataSourceId, e);
       results.push(r);
+      this.notifyFeed(tenantId, dataSourceId, e, r);
       // Збій нашої бази на одній сутності не заважає іншим. Без зв'язку з SQL Server
       // клієнта решта впаде так само, тож тоді зупиняємось.
       if (r.status === 'FAILED' && r.errorMessage?.startsWith('Failed to connect')) break;

@@ -1,5 +1,6 @@
 import type { PrismaService } from '@/prisma/prisma.module';
 import type { SalesFactsService } from '../../shared/sales-facts.service';
+import type { SalesFeedService } from '../../telegram/application/sales-feed.service';
 import type { MssqlAdapterService } from '../infrastructure/mssql-adapter.service';
 import type { CredentialsCipherService } from './credentials-cipher.service';
 import { type JobResult, UniproSyncService } from './unipro-sync.service';
@@ -10,6 +11,7 @@ const build = (prisma: unknown = {}) =>
     {} as CredentialsCipherService,
     {} as MssqlAdapterService,
     {} as SalesFactsService,
+    { notifyNewSales: async () => undefined } as unknown as SalesFeedService,
   );
 
 const result = (status: 'SUCCESS' | 'FAILED', errorMessage?: string): JobResult => ({

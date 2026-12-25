@@ -22,6 +22,7 @@ import { CustomersModule } from './modules/customers/customers.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { StockModule } from './modules/stock/stock.module';
 import { PlatformModule } from './modules/platform/platform.module';
+import { TelegramModule } from './modules/telegram/telegram.module';
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { PlatformModule } from './modules/platform/platform.module';
     DashboardModule,
     StockModule,
     PlatformModule,
+    TelegramModule,
   ],
   providers: [
     TenantContextService,

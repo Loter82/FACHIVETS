@@ -69,19 +69,19 @@ describe('SubscribersService', () => {
     const { rows, sent, service } = setup();
     await service.handleUpdate('t1', start(100));
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ chatId: 100n, approved: false, username: 'ivan', firstName: 'Іван' });
+    expect(rows[0]!).toMatchObject({ chatId: 100n, approved: false, username: 'ivan', firstName: 'Іван' });
     expect(sent).toHaveLength(1);
-    expect(sent[0].text).toMatch(/схвален/i);
+    expect(sent[0]!.text).toMatch(/схвален/i);
   });
 
   it('повторний /start не скидає схвалення', async () => {
     const { rows, sent, service } = setup();
     await service.handleUpdate('t1', start(100));
-    await service.setApproved('t1', rows[0].id, true);
+    await service.setApproved('t1', rows[0]!.id, true);
     await service.handleUpdate('t1', start(100, '/start'));
     expect(rows).toHaveLength(1);
-    expect(rows[0].approved).toBe(true);
-    expect(sent[sent.length - 1].text).toMatch(/вже підключені/i);
+    expect(rows[0]!.approved).toBe(true);
+    expect(sent[sent.length - 1]!.text).toMatch(/вже підключені/i);
   });
 
   it('текст без /start ігнорується', async () => {
@@ -95,9 +95,9 @@ describe('SubscribersService', () => {
   it('revokeByChatId знімає схвалення', async () => {
     const { rows, service } = setup();
     await service.handleUpdate('t1', start(100));
-    await service.setApproved('t1', rows[0].id, true);
+    await service.setApproved('t1', rows[0]!.id, true);
     await service.revokeByChatId('t1', 100n);
-    expect(rows[0].approved).toBe(false);
+    expect(rows[0]!.approved).toBe(false);
   });
 
   it('approvedChatIds повертає лише схвалених свого tenant', async () => {
@@ -105,15 +105,15 @@ describe('SubscribersService', () => {
     await service.handleUpdate('t1', start(100));
     await service.handleUpdate('t1', start(200));
     await service.handleUpdate('t2', start(300));
-    await service.setApproved('t1', rows[0].id, true);
-    await service.setApproved('t2', rows[2].id, true);
+    await service.setApproved('t1', rows[0]!.id, true);
+    await service.setApproved('t2', rows[2]!.id, true);
     expect(await service.approvedChatIds('t1')).toEqual([100n]);
   });
 
   it('setApproved не чіпає підписника чужого tenant', async () => {
     const { rows, service } = setup();
     await service.handleUpdate('t2', start(300));
-    await service.setApproved('t1', rows[0].id, true);
-    expect(rows[0].approved).toBe(false);
+    await service.setApproved('t1', rows[0]!.id, true);
+    expect(rows[0]!.approved).toBe(false);
   });
 });

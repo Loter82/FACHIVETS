@@ -83,8 +83,8 @@ describe('SalesFeedService.notifyNewSales', () => {
     findNewSalesMock.mockResolvedValue([sale(10, 400)]);
     await service.notifyNewSales('t', 'ds');
     expect(sent.length).toBeGreaterThan(1);
-    expect(sent[0].text).toContain('Клієнт:');
-    expect(sent[sent.length - 1].text).toContain('Разом:');
+    expect(sent[0]!.text).toContain('Клієнт:');
+    expect(sent[sent.length - 1]!.text).toContain('Разом:');
   });
 
   it('заблокований бот знімає схвалення, інший підписник отримує', async () => {
@@ -133,6 +133,6 @@ describe('SalesFeedService.notifyNewSales', () => {
     const { service } = setup({ chats: [1n] });
     findNewSalesMock.mockResolvedValue([]);
     await service.notifyNewSales('t', 'ds');
-    expect(findNewSalesMock.mock.calls[0][4]).toBe(20);
+    expect(findNewSalesMock.mock.calls[0]![4]).toBe(20);
   });
 });

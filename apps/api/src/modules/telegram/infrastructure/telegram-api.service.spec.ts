@@ -22,7 +22,7 @@ describe('TelegramApiService', () => {
     const f = mockFetch(async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) }));
     const r = await new TelegramApiService().sendMessage(42, '<b>hi</b>');
     expect(r).toEqual({ ok: true });
-    const [url, init] = f.mock.calls[0];
+    const [url, init] = f.mock.calls[0]!;
     expect(url).toBe(`https://api.telegram.org/bot${TOKEN}/sendMessage`);
     expect(JSON.parse(String(init?.body))).toEqual({
       chat_id: '42',
@@ -69,6 +69,6 @@ describe('TelegramApiService', () => {
     }));
     const r = await new TelegramApiService().getUpdates(7, 25);
     expect(r).toEqual([{ update_id: 7 }]);
-    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toMatchObject({ offset: 7, timeout: 25 });
+    expect(JSON.parse(String(f.mock.calls[0]![1]?.body))).toMatchObject({ offset: 7, timeout: 25 });
   });
 });
