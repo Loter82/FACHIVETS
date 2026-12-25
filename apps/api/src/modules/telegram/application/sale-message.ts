@@ -22,9 +22,14 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function kyivTime(d: Date): string {
+/**
+ * mirror_documents.dateTime — це київський настінний час із Unipro, збережений як UTC
+ * (перевірено: max(dateTime) випереджає createdAt на 2 години). Тому показуємо його
+ * поля як є, без перетворення часового поясу.
+ */
+function wallClock(d: Date): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Kyiv',
+    timeZone: 'UTC',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -47,7 +52,7 @@ function isRetail(name: string | null): boolean {
  */
 export function formatSaleMessages(sale: SaleForMessage): string[] {
   const client = isRetail(sale.partnerName) ? 'Роздріб' : escapeHtml(sale.partnerName!.trim());
-  const header = `🛒 <b>Новий продаж</b>\nКлієнт: ${client}\nЧас: ${kyivTime(sale.dateTime)}\n`;
+  const header = `🛒 <b>Новий продаж</b>\nКлієнт: ${client}\nЧас: ${wallClock(sale.dateTime)}\n`;
   const footer = `\n<b>Разом: ${MONEY.format(sale.total)} грн</b>`;
   const budget = TELEGRAM_MAX_LEN - footer.length;
 

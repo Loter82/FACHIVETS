@@ -8,11 +8,11 @@ const base = {
 };
 
 describe('formatSaleMessages', () => {
-  it('одна позиція: шапка, клієнт, час за Києвом, позиція і сума', () => {
+  it('одна позиція: шапка, клієнт, час як у Unipro, позиція і сума', () => {
     const parts = formatSaleMessages(base);
     expect(parts).toHaveLength(1);
     expect(parts[0]).toContain('Клієнт: ТОВ Ромашка');
-    expect(parts[0]).toContain('01.12.2026 09:05');
+    expect(parts[0]).toContain('01.12.2026 07:05'); // dateTime у mirror — київський годинник, збережений як UTC: без зсуву
     expect(parts[0]).toContain('Цвях 50 × 2');
     expect(parts[0]).toContain('Разом: 1\u00a0234,50 грн');
   });
