@@ -11,6 +11,7 @@ import { SettingsSourcesPage } from '@/features/data-sources/SettingsSourcesPage
 import { SchemaInspectorPage } from '@/features/data-sources/SchemaInspectorPage';
 import { SyncPage } from '@/features/sync/SyncPage';
 import { SegmentsPage } from '@/features/segments/SegmentsPage';
+import { TelegramPage } from '@/features/telegram/TelegramPage';
 import { PlaceholderPage } from '@/pages/PlaceholderPage';
 import { PlatformLayout } from '@/features/platform/PlatformLayout';
 import { RequirePlatformAdmin } from '@/features/platform/RequirePlatformAdmin';
@@ -75,6 +76,7 @@ export default function App() {
           path="sync"
           element={<SyncPage />}
         />
+        <Route path="telegram" element={<TelegramPage />} />
         <Route path="settings" element={<SettingsSourcesPage />} />
         <Route path="settings/sources" element={<SettingsSourcesPage />} />
         <Route path="settings/sources/:id/schema" element={<SchemaInspectorPage />} />

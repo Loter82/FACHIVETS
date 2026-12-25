@@ -11,6 +11,7 @@ import {
   BarChart3,
   CheckSquare,
   RefreshCw,
+  Send,
   Settings,
   LogOut,
   Menu,
@@ -32,6 +33,7 @@ const NAV: Array<{ to: string; label: string; icon: LucideIcon }> = [
   { to: '/analytics', label: 'Аналітика', icon: BarChart3 },
   { to: '/tasks', label: 'Задачі', icon: CheckSquare },
   { to: '/sync', label: 'Синхронізація', icon: RefreshCw },
+  { to: '/telegram', label: 'Telegram', icon: Send },
   { to: '/settings', label: 'Налаштування', icon: Settings },
 ];
 
