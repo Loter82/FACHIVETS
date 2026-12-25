@@ -1,0 +1,67 @@
+export interface SaleLine {
+  name: string;
+  qtty: number;
+  sum: number;
+}
+
+export interface SaleForMessage {
+  /** null / порожнє / «Покупець основний» → «Роздріб». */
+  partnerName: string | null;
+  dateTime: Date;
+  lines: SaleLine[];
+  total: number;
+}
+
+/** Ліміт Telegram на довжину одного повідомлення. */
+export const TELEGRAM_MAX_LEN = 4096;
+
+const MONEY = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const QTY = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3, useGrouping: false });
+
+export function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function kyivTime(d: Date): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Kyiv',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('day')}.${get('month')}.${get('year')} ${get('hour')}:${get('minute')}`;
+}
+
+function isRetail(name: string | null): boolean {
+  const n = (name ?? '').trim().toLowerCase();
+  return n === '' || n === 'покупець основний';
+}
+
+/**
+ * Текст повідомлення(нь) про продаж. Шапка лише в першій частині, підсумок —
+ * в останній; жоден рядок позиції не розрізається.
+ */
+export function formatSaleMessages(sale: SaleForMessage): string[] {
+  const client = isRetail(sale.partnerName) ? 'Роздріб' : escapeHtml(sale.partnerName!.trim());
+  const header = `🛒 <b>Новий продаж</b>\nКлієнт: ${client}\nЧас: ${kyivTime(sale.dateTime)}\n`;
+  const footer = `\n<b>Разом: ${MONEY.format(sale.total)} грн</b>`;
+  const budget = TELEGRAM_MAX_LEN - footer.length;
+
+  const parts: string[] = [];
+  let current = header;
+  for (const l of sale.lines) {
+    let line = `• ${escapeHtml(l.name)} × ${QTY.format(l.qtty)}`;
+    if (line.length + 1 > budget - header.length) line = line.slice(0, budget - header.length - 2);
+    if (current.length + line.length + 1 > budget) {
+      parts.push(current.trimEnd());
+      current = '';
+    }
+    current += `${line}\n`;
+  }
+  parts.push(current.trimEnd() + footer);
+  return parts;
+}
