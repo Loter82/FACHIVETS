@@ -29,7 +29,9 @@ interface ItemRow {
  * Нові (ще не надіслані) продажі джерела, від найстаріших. Правило дедупу чек↔видаткова
  * тут власне й свідомо відрізняється від дашбордного (saleDocPredicateSql): у даних Unipro
  * поширені treeId '.' і transactId 0, які дашборд вважає спільними, тож для стрічки вони
- * не є ознакою пари. Документ чекає, поки синхронізуються всі його позиції.
+ * не є ознакою пари. Беремо лише документи з позиціями: у даних усі чеки й порожні
+ * накладні мають itemsCount=0 і є платежами/чернетками, а не продажами. Документ має
+ * «відлежатись» хвилину, щоб недописаний у Unipro запис встиг перезаписатись синком.
  */
 export async function findNewSales(
   prisma: PrismaService,
@@ -51,6 +53,8 @@ export async function findNewSales(
       AND d."docType" IN (2, 4)
       AND d."createdAt" >= ${baselineAt}
       AND d."dateTime" > now() - interval '1 day'
+      AND d."itemsCount" > 0
+      AND d."createdAt" < now() - interval '1 minute'
       AND lower(btrim(COALESCE(p."displayName", p."name", ''))) <> 'база'
       AND NOT EXISTS (
         SELECT 1 FROM sale_notifications n
@@ -58,23 +62,22 @@ export async function findNewSales(
           AND n."documentExternalId" = d."externalId"
       )
       AND NOT (
-        d."docType" = 4 AND EXISTS (
-          SELECT 1 FROM mirror_documents w
-          WHERE w."tenantId" = d."tenantId" AND w."dataSourceId" = d."dataSourceId"
-            AND w."docType" = 2 AND w."state" = 0
-            AND (
-              (d."treeId" IS NOT NULL AND d."treeId" NOT IN ('', '.') AND w."treeId" = d."treeId")
-              OR (d."transactId" IS NOT NULL AND d."transactId" <> 0 AND w."transactId" = d."transactId")
+        d."docType" = 4 AND (
+          (
+            d."treeId" IS NOT NULL AND d."treeId" NOT IN ('', '.') AND EXISTS (
+              SELECT 1 FROM mirror_documents w
+              WHERE w."tenantId" = d."tenantId" AND w."dataSourceId" = d."dataSourceId"
+                AND w."docType" = 2 AND w."state" = 0 AND w."treeId" = d."treeId"
             )
+          )
+          OR (
+            d."transactId" IS NOT NULL AND d."transactId" <> 0 AND EXISTS (
+              SELECT 1 FROM mirror_documents w
+              WHERE w."tenantId" = d."tenantId" AND w."dataSourceId" = d."dataSourceId"
+                AND w."docType" = 2 AND w."state" = 0 AND w."transactId" = d."transactId"
+            )
+          )
         )
-      )
-      AND (
-        d."itemsCount" = 0
-        OR (
-          SELECT count(*) FROM mirror_document_items i
-          WHERE i."tenantId" = d."tenantId" AND i."dataSourceId" = d."dataSourceId"
-            AND i."externalDocId" = d."externalId"
-        ) >= d."itemsCount"
       )
     ORDER BY d."dateTime" ASC, d."externalId" ASC
     LIMIT ${limit}
@@ -87,7 +90,7 @@ export async function findNewSales(
     FROM mirror_document_items i
     LEFT JOIN mirror_goods g
       ON g."tenantId" = i."tenantId" AND g."dataSourceId" = i."dataSourceId"
-     AND g."externalId"::bigint = i."externalGoodId"
+     AND g."externalId" = i."externalGoodId"
     WHERE i."tenantId" = ${tenantId}
       AND i."dataSourceId" = ${dataSourceId}
       AND i."externalDocId" IN (${Prisma.join(ids)})

@@ -23,6 +23,7 @@ export class TelegramApiService {
   private readonly logger = new Logger(TelegramApiService.name);
   private readonly token = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
   readonly enabled = this.token !== '';
+  private lastWarnAt = new Map<string, number>();
 
   private scrub(text: string): string {
     return this.token ? text.split(this.token).join('***') : text;
@@ -47,6 +48,14 @@ export class TelegramApiService {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private warnOnce(message: string): void {
+    const text = this.scrub(message);
+    const last = this.lastWarnAt.get(text) ?? 0;
+    if (Date.now() - last < 10 * 60_000) return;
+    this.lastWarnAt.set(text, Date.now());
+    this.logger.warn(text);
   }
 
   async sendMessage(chatId: number | bigint, html: string): Promise<SendResult> {
@@ -74,12 +83,18 @@ export class TelegramApiService {
   async getUpdates(offset: number, timeoutSec: number): Promise<TelegramUpdate[]> {
     if (!this.enabled) return [];
     try {
-      const { data } = await this.call<TelegramUpdate[]>(
+      const { status, data } = await this.call<TelegramUpdate[]>(
         'getUpdates',
         { offset, timeout: timeoutSec, allowed_updates: ['message'] },
         (timeoutSec + 10) * 1000,
       );
-      return data.ok ? (data.result ?? []) : [];
+      if (!data.ok) {
+        // 409 — норма під час накладання інстансів при деплої; решту (неправильний токен,
+        // активний webhook) показуємо, але не частіше ніж раз на 10 хвилин.
+        if (status !== 409) this.warnOnce(`getUpdates HTTP ${status}: ${data.description ?? 'unknown error'}`);
+        return [];
+      }
+      return data.result ?? [];
     } catch (err) {
       this.logger.warn(`getUpdates failed: ${this.scrub((err as Error).message)}`);
       return [];
