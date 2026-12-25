@@ -644,3 +644,39 @@ model MirrorStoreStock {
   @@index([tenantId, dataSourceId, storeId, goodId])
   @@map("mirror_store_stock")
 }
+
+/// Підписники Telegram-бота стрічки продажів; отримують повідомлення лише після схвалення в CRM.
+model TelegramSubscriber {
+  id        String   @id @default(cuid())
+  tenantId  String
+  chatId    BigInt
+  username  String?
+  firstName String?
+  approved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, chatId])
+  @@map("telegram_subscribers")
+}
+
+/// Продажі, про які вже сповіщено в Telegram (рівно одне сповіщення на документ).
+model SaleNotification {
+  tenantId           String
+  dataSourceId       String
+  documentExternalId BigInt
+  sentAt             DateTime @default(now())
+
+  @@id([tenantId, dataSourceId, documentExternalId])
+  @@map("sale_notifications")
+}
+
+/// Точка відліку стрічки для джерела: старіші за неї документи не розсилаються.
+model TelegramFeedState {
+  tenantId     String
+  dataSourceId String
+  baselineAt   DateTime
+
+  @@id([tenantId, dataSourceId])
+  @@map("telegram_feed_state")
+}
