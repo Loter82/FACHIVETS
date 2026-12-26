@@ -209,9 +209,39 @@ export class SubscribersService {
     });
   }
 
-  async approvedChatIds(tenantId: string): Promise<bigint[]> {
+  /** Схвалений персонал без прив'язки до клієнта: отримує стрічку всіх продажів. */
+  async staffChatIds(tenantId: string): Promise<bigint[]> {
     const rows = await this.prisma.telegramSubscriber.findMany({ where: { tenantId, approved: true } });
-    return rows.map((r) => r.chatId);
+    return rows.filter((r) => r.partnerExternalId == null).map((r) => r.chatId);
+  }
+
+  /** Схвалені клієнти цього джерела: отримують лише чеки своїх покупок. */
+  async customerSubscribers(
+    tenantId: string,
+    dataSourceId: string,
+  ): Promise<
+    Array<{ id: string; chatId: bigint; partnerExternalId: number; since: Date; historySent: boolean }>
+  > {
+    const rows = await this.prisma.telegramSubscriber.findMany({ where: { tenantId, approved: true } });
+    const out: Array<{ id: string; chatId: bigint; partnerExternalId: number; since: Date; historySent: boolean }> = [];
+    for (const r of rows) {
+      if (r.partnerExternalId == null || r.dataSourceId !== dataSourceId || !r.clientSinceAt) continue;
+      out.push({
+        id: r.id,
+        chatId: r.chatId,
+        partnerExternalId: r.partnerExternalId,
+        since: r.clientSinceAt,
+        historySent: r.historySentAt != null,
+      });
+    }
+    return out;
+  }
+
+  async markHistorySent(tenantId: string, id: string): Promise<void> {
+    await this.prisma.telegramSubscriber.updateMany({
+      where: { tenantId, id },
+      data: { historySentAt: new Date() },
+    });
   }
 
   async revokeByChatId(tenantId: string, chatId: bigint): Promise<void> {

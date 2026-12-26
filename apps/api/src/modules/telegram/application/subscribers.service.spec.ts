@@ -143,14 +143,16 @@ describe('SubscribersService', () => {
     expect(rows[0]!.approved).toBe(false);
   });
 
-  it('approvedChatIds повертає лише схвалених свого tenant', async () => {
+  it('staffChatIds повертає лише схвалених свого tenant без прив’язки до клієнта', async () => {
     const { rows, service } = setup();
     await service.handleUpdate('t1', start(100));
     await service.handleUpdate('t1', start(200));
     await service.handleUpdate('t2', start(300));
     await service.setApproved('t1', rows[0]!.id, true);
     await service.setApproved('t2', rows[2]!.id, true);
-    expect(await service.approvedChatIds('t1')).toEqual([100n]);
+    rows[1]!.approved = true;
+    rows[1]!.partnerExternalId = 7;
+    expect(await service.staffChatIds('t1')).toEqual([100n]);
   });
 
   it('setApproved для підписника чужого tenant → NotFound і нічого не змінює', async () => {
@@ -293,5 +295,24 @@ describe('SubscribersService', () => {
       await service.setApproved('t1', rows[0]!.id, false);
       expect(rows[0]!.approved).toBe(false);
     });
+  });
+  it('customerSubscribers: лише схвалені клієнти цього джерела з clientSinceAt', async () => {
+    const { rows, service } = setup();
+    for (const c of [100, 200, 300, 400]) await service.handleUpdate('t1', start(c));
+    const since = new Date('2026-12-26T10:00:00Z');
+    Object.assign(rows[0]!, { approved: true, dataSourceId: 'ds', partnerExternalId: 7, clientSinceAt: since, historySentAt: null });
+    Object.assign(rows[1]!, { approved: true, dataSourceId: 'other', partnerExternalId: 8, clientSinceAt: since });
+    Object.assign(rows[2]!, { approved: false, dataSourceId: 'ds', partnerExternalId: 9, clientSinceAt: since });
+    Object.assign(rows[3]!, { approved: true, dataSourceId: 'ds', partnerExternalId: 10, clientSinceAt: null });
+    expect(await service.customerSubscribers('t1', 'ds')).toEqual([
+      { id: rows[0]!.id, chatId: 100n, partnerExternalId: 7, since, historySent: false },
+    ]);
+  });
+
+  it('markHistorySent ставить historySentAt', async () => {
+    const { rows, service } = setup();
+    await service.handleUpdate('t1', start(100));
+    await service.markHistorySent('t1', rows[0]!.id);
+    expect(rows[0]!.historySentAt).toBeInstanceOf(Date);
   });
 });

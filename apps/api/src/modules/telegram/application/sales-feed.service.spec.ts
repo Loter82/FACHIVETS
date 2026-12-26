@@ -1,11 +1,21 @@
 import type { PrismaService } from '@/prisma/prisma.module';
 import type { SendResult, TelegramApiService } from '../infrastructure/telegram-api.service';
-import { findNewSales, type NewSale } from './new-sales.query';
+import { findCustomerSales, findLatestCustomerSale, findNewSales, type NewSale } from './new-sales.query';
 import { SalesFeedService } from './sales-feed.service';
 import type { SubscribersService } from './subscribers.service';
 
 jest.mock('./new-sales.query');
 const findNewSalesMock = findNewSales as jest.MockedFunction<typeof findNewSales>;
+const findCustomerSalesMock = findCustomerSales as jest.MockedFunction<typeof findCustomerSales>;
+const findLatestMock = findLatestCustomerSale as jest.MockedFunction<typeof findLatestCustomerSale>;
+
+interface Cust {
+  id: string;
+  chatId: bigint;
+  partnerExternalId: number;
+  since: Date;
+  historySent: boolean;
+}
 
 const sale = (id: number, lines = 1): NewSale => ({
   documentExternalId: BigInt(id),
@@ -15,15 +25,23 @@ const sale = (id: number, lines = 1): NewSale => ({
   lines: Array.from({ length: lines }, (_, i) => ({ name: `Товар ${i}`, qtty: 1, sum: 1 })),
 });
 
-function setup(opts: { state?: boolean; chats?: bigint[]; send?: (chat: bigint, text: string) => SendResult }) {
+function setup(opts: { state?: boolean; chats?: bigint[]; customers?: Cust[]; send?: (chat: bigint, text: string) => SendResult }) {
   const created: unknown[] = [];
   const marked: bigint[] = [];
+  const customerMarked: Array<{ doc: bigint; chat: bigint }> = [];
+  const historyMarked: string[] = [];
   const prisma = {
     telegramFeedState: {
       findUnique: async () => (opts.state === false ? null : { baselineAt: new Date('2026-12-01T00:00:00Z') }),
       create: async (a: unknown) => {
         created.push(a);
         return a;
+      },
+    },
+    customerSaleNotification: {
+      createMany: async ({ data }: { data: Array<{ documentExternalId: bigint; chatId: bigint }> }) => {
+        customerMarked.push(...data.map((d) => ({ doc: d.documentExternalId, chat: d.chatId })));
+        return { count: data.length };
       },
     },
     saleNotification: {
@@ -36,7 +54,11 @@ function setup(opts: { state?: boolean; chats?: bigint[]; send?: (chat: bigint, 
   const sent: Array<{ chat: bigint; text: string }> = [];
   const revoked: bigint[] = [];
   const subscribers = {
-    approvedChatIds: async () => opts.chats ?? [],
+    staffChatIds: async () => opts.chats ?? [],
+    customerSubscribers: async () => opts.customers ?? [],
+    markHistorySent: async (_t: string, id: string) => {
+      historyMarked.push(id);
+    },
     revokeByChatId: async (_t: string, chat: bigint) => {
       revoked.push(chat);
     },
@@ -48,10 +70,25 @@ function setup(opts: { state?: boolean; chats?: bigint[]; send?: (chat: bigint, 
       return opts.send ? opts.send(chat, text) : ({ ok: true } as SendResult);
     },
   } as unknown as TelegramApiService;
-  return { service: new SalesFeedService(prisma, api, subscribers), created, marked, sent, revoked };
+  return {
+    service: new SalesFeedService(prisma, api, subscribers),
+    created,
+    marked,
+    customerMarked,
+    historyMarked,
+    sent,
+    revoked,
+  };
 }
 
-beforeEach(() => findNewSalesMock.mockReset());
+beforeEach(() => {
+  findNewSalesMock.mockReset();
+  findCustomerSalesMock.mockReset();
+  findLatestMock.mockReset();
+  findNewSalesMock.mockResolvedValue([]);
+  findCustomerSalesMock.mockResolvedValue([]);
+  findLatestMock.mockResolvedValue(null);
+});
 
 describe('SalesFeedService.notifyNewSales', () => {
   it('перший запуск лише ставить baseline: нічого не шле й не шукає', async () => {
@@ -134,5 +171,121 @@ describe('SalesFeedService.notifyNewSales', () => {
     findNewSalesMock.mockResolvedValue([]);
     await service.notifyNewSales('t', 'ds');
     expect(findNewSalesMock.mock.calls[0]![4]).toBe(20);
+  });
+  describe('чеки клієнтам', () => {
+    const since = new Date('2026-12-26T10:00:00Z');
+    const cust = (over: Partial<Cust> = {}): Cust => ({
+      id: 'c1',
+      chatId: 5n,
+      partnerExternalId: 7,
+      since,
+      historySent: true,
+      ...over,
+    });
+
+    it('клієнт отримує свій чек у клієнтському форматі, персонал — стрічку; не навпаки', async () => {
+      const { service, sent, customerMarked } = setup({ chats: [1n], customers: [cust()] });
+      findNewSalesMock.mockResolvedValue([sale(10)]);
+      findCustomerSalesMock.mockResolvedValue([sale(20)]);
+      await service.notifyNewSales('t', 'ds');
+      const staffTexts = sent.filter((s) => s.chat === 1n).map((s) => s.text);
+      const custTexts = sent.filter((s) => s.chat === 5n).map((s) => s.text);
+      expect(staffTexts).toHaveLength(1);
+      expect(staffTexts[0]).toContain('Новий продаж');
+      expect(custTexts).toHaveLength(1);
+      expect(custTexts[0]).toContain('Дякуємо за покупку');
+      expect(custTexts[0]).not.toContain('Ромашка');
+      expect(customerMarked).toEqual([{ doc: 20n, chat: 5n }]);
+      expect(findCustomerSalesMock.mock.calls[0]!.slice(2, 6)).toEqual(['ds', 7, 5n, since]);
+    });
+
+    it('клієнти обслуговуються і без жодного підписника-персоналу', async () => {
+      const { service, sent } = setup({ chats: [], customers: [cust()] });
+      findCustomerSalesMock.mockResolvedValue([sale(20)]);
+      await service.notifyNewSales('t', 'ds');
+      expect(sent.map((s) => s.chat)).toEqual([5n]);
+    });
+
+    it('заблокований клієнт знімається зі схвалення, інший клієнт отримує своє', async () => {
+      const { service, revoked, sent, customerMarked } = setup({
+        customers: [cust({ id: 'a', chatId: 5n }), cust({ id: 'b', chatId: 6n, partnerExternalId: 8 })],
+        send: (chat) => (chat === 5n ? { ok: false, blocked: true, error: 'blocked' } : { ok: true }),
+      });
+      findCustomerSalesMock.mockResolvedValue([sale(20)]);
+      await service.notifyNewSales('t', 'ds');
+      expect(revoked).toEqual([5n]);
+      expect(sent.some((s) => s.chat === 6n)).toBe(true);
+      expect(customerMarked).toEqual([{ doc: 20n, chat: 6n }]);
+    });
+
+    it('часткова доставка (друга частина впала): маркер не ставиться', async () => {
+      let n = 0;
+      const { service, customerMarked } = setup({
+        customers: [cust()],
+        send: () => (++n === 2 ? { ok: false, blocked: false, error: 'network' } : { ok: true }),
+      });
+      findCustomerSalesMock.mockResolvedValue([{ ...sale(20), lines: sale(20, 400).lines }]);
+      await service.notifyNewSales('t', 'ds');
+      expect(customerMarked).toHaveLength(0);
+    });
+
+    it('збій на першому чеку зупиняє чергу цього клієнта (порядок зберігається), інші клієнти йдуть далі', async () => {
+      const { service, sent } = setup({
+        customers: [cust({ id: 'a', chatId: 5n }), cust({ id: 'b', chatId: 6n })],
+        send: (chat) => (chat === 5n ? { ok: false, blocked: false, error: 'network' } : { ok: true }),
+      });
+      findCustomerSalesMock.mockResolvedValue([sale(20), sale(21)]);
+      await service.notifyNewSales('t', 'ds');
+      expect(sent.filter((s) => s.chat === 5n)).toHaveLength(1);
+      expect(sent.filter((s) => s.chat === 6n)).toHaveLength(2);
+    });
+
+    it('після схвалення надсилається останній чек (історія) і позначається', async () => {
+      const { service, sent, customerMarked, historyMarked } = setup({ customers: [cust({ historySent: false })] });
+      findLatestMock.mockResolvedValue(sale(15));
+      await service.notifyNewSales('t', 'ds');
+      expect(sent).toHaveLength(1);
+      expect(customerMarked).toEqual([{ doc: 15n, chat: 5n }]);
+      expect(historyMarked).toEqual(['c1']);
+      expect(findLatestMock.mock.calls[0]!.slice(2, 5)).toEqual(['ds', 7, 5n]);
+    });
+
+    it('історія: збій доставки не позначає історію надісланою (повтор у наступному циклі)', async () => {
+      const { service, historyMarked, customerMarked } = setup({
+        customers: [cust({ historySent: false })],
+        send: () => ({ ok: false, blocked: false, error: 'network' }),
+      });
+      findLatestMock.mockResolvedValue(sale(15));
+      await service.notifyNewSales('t', 'ds');
+      expect(historyMarked).toHaveLength(0);
+      expect(customerMarked).toHaveLength(0);
+      expect(findCustomerSalesMock).not.toHaveBeenCalled();
+    });
+
+    it('історії немає (покупок не було): історія позначається, нічого не надсилається', async () => {
+      const { service, sent, historyMarked } = setup({ customers: [cust({ historySent: false })] });
+      findLatestMock.mockResolvedValue(null);
+      await service.notifyNewSales('t', 'ds');
+      expect(sent).toHaveLength(0);
+      expect(historyMarked).toEqual(['c1']);
+    });
+
+    it('якщо історія вже надіслана, останній чек повторно не шукається', async () => {
+      const { service } = setup({ customers: [cust({ historySent: true })] });
+      await service.notifyNewSales('t', 'ds');
+      expect(findLatestMock).not.toHaveBeenCalled();
+    });
+
+    it('помилка запиту одного клієнта не зупиняє інших', async () => {
+      const { service, sent } = setup({
+        customers: [cust({ id: 'a', chatId: 5n, partnerExternalId: 7 }), cust({ id: 'b', chatId: 6n, partnerExternalId: 8 })],
+      });
+      findCustomerSalesMock.mockImplementation(async (_p, _t, _d, partner) => {
+        if (partner === 7) throw new Error('db down');
+        return [sale(30)];
+      });
+      await service.notifyNewSales('t', 'ds');
+      expect(sent.map((s) => s.chat)).toEqual([6n]);
+    });
   });
 });
