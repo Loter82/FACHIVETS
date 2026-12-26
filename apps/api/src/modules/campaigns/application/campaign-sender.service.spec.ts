@@ -102,6 +102,23 @@ function setup(o: Opts = {}) {
         Object.assign(d, data);
         return d;
       },
+      updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Partial<Deliv> }) => {
+        let count = 0;
+        for (const d of deliveries) {
+          const rec = d as unknown as Record<string, unknown>;
+          const ok = Object.entries(where).every(([k, v]) => {
+            if (v && typeof v === 'object' && 'lt' in (v as object)) {
+              const val = rec[k] as Date | null;
+              return val != null && val < (v as { lt: Date }).lt;
+            }
+            return rec[k] === v;
+          });
+          if (!ok) continue;
+          Object.assign(d, data);
+          count++;
+        }
+        return { count };
+      },
       count: async ({ where }: { where: { campaignId: string; status: string } }) =>
         deliveries.filter((d) => d.campaignId === where.campaignId && d.status === where.status).length,
     },
@@ -233,7 +250,7 @@ describe('CampaignSenderService.tick', () => {
     expect(campaigns[0]).toMatchObject({ status: 'SENT', delivered: 1, blocked: 1 });
   });
 
-  it('тимчасова помилка → FAILED без повторів', async () => {
+  it('тимчасова помилка: до 3 спроб, потім FAILED', async () => {
     const { campaigns, deliveries, calls, service } = setup({
       campaigns: [sending({ total: 1 })],
       deliveries: pending(1n),
@@ -241,10 +258,67 @@ describe('CampaignSenderService.tick', () => {
       sendMessage: () => ({ ok: false, blocked: false, error: 'network' }),
     });
     await service.tick();
-    await service.tick();
     expect(deliveries[0]!.status).toBe('FAILED');
-    expect(calls.messages).toHaveLength(1);
+    expect(calls.messages).toHaveLength(3);
     expect(campaigns[0]).toMatchObject({ status: 'SENT', delivered: 0, failed: 1 });
+  });
+
+  it('збій мережі: після 3 поспіль збоїв прогін зупиняється, решта лишається PENDING', async () => {
+    const { campaigns, deliveries, calls, service } = setup({
+      campaigns: [sending({ total: 5 })],
+      deliveries: pending(1n, 2n, 3n, 4n, 5n),
+      clients: [1n, 2n, 3n, 4n, 5n],
+      sendMessage: () => ({ ok: false, blocked: false, error: 'network' }),
+    });
+    await service.tick();
+    expect(calls.messages).toHaveLength(3);
+    expect(deliveries.every((d) => d.status === 'PENDING')).toBe(true);
+    expect(campaigns[0]!.status).toBe('SENDING');
+  });
+
+  it('два екземпляри: рядок, який уже забрав інший, не надсилається вдруге', async () => {
+    const { deliveries, calls, service } = setup({
+      campaigns: [sending({ total: 2 })],
+      deliveries: pending(1n, 2n),
+      clients: [1n, 2n],
+    });
+    deliveries[0]!.status = 'INFLIGHT';
+    deliveries[0]!.sentAt = new Date();
+    await service.tick();
+    expect(calls.messages.map((m) => m.chat)).toEqual([2n]);
+    expect(deliveries[0]!.status).toBe('INFLIGHT');
+  });
+
+  it('INFLIGHT довше 5 хв (крах посеред відправки) → FAILED без повторної відправки, пост завершується', async () => {
+    const { campaigns, deliveries, calls, service } = setup({
+      campaigns: [sending({ total: 1 })],
+      deliveries: [{ campaignId: 'c1', chatId: 1n, status: 'INFLIGHT', sentAt: new Date(Date.now() - 6 * 60_000) }],
+      clients: [1n],
+    });
+    await service.tick();
+    expect(calls.messages).toHaveLength(0);
+    expect(deliveries[0]!.status).toBe('FAILED');
+    expect(campaigns[0]).toMatchObject({ status: 'SENT', failed: 1 });
+  });
+
+  it('багаточастинний текст: 429 на другій частині не дублює першу', async () => {
+    let n = 0;
+    const { deliveries, calls, service } = setup({
+      campaigns: [sending({ total: 1, body: Array.from({ length: 3000 }, (_, i) => `рядок ${i}`).join('\n') })],
+      deliveries: pending(1n),
+      clients: [1n],
+      sendMessage: () => {
+        n++;
+        return n === 2 ? { ok: false, blocked: false, error: 'Too Many Requests', retryAfter: 2 } : { ok: true };
+      },
+    });
+    await service.tick();
+    const texts = calls.messages.map((m) => m.text);
+    const times = (t: string) => texts.filter((x) => x === t).length;
+    expect(times(texts[0]!)).toBe(1); // перша частина вже доставлена: не повторюється
+    expect(texts[1]).toBe(texts[2]); // повторюється лише відхилена 429 друга частина
+    expect(texts.length).toBeGreaterThanOrEqual(3);
+    expect(deliveries[0]!.status).toBe('SENT');
   });
 
   it('429: доставка лишається PENDING, чекаємо retry_after, FAILED не ставимо', async () => {

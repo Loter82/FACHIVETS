@@ -735,7 +735,7 @@ model Campaign {
 model CampaignDelivery {
   campaignId String
   chatId     BigInt
-  /// PENDING | SENT | FAILED | BLOCKED | SKIPPED
+  /// PENDING | INFLIGHT | SENT | FAILED | BLOCKED | SKIPPED
   status     String    @default("PENDING")
   sentAt     DateTime?
 

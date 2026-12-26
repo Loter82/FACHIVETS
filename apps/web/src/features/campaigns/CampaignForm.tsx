@@ -159,10 +159,12 @@ export function CampaignForm({ campaign, onClose }: { campaign: Campaign | null;
     setId(saved.id);
     if (pending) {
       await campaignsApi.setPhoto(saved.id, pending);
+      // Збережене фото лишається в превʼю: тримаємо власний URL, бо ефект завантаження вже не спрацює.
+      setExistingUrl(URL.createObjectURL(pending));
       setPending(null);
-      setExistingUrl(null);
-    } else if (removed && (campaign?.hasPhoto || id)) {
+    } else if (removed) {
       await campaignsApi.clearPhoto(saved.id);
+      setExistingUrl(null); // інакше видалене фото «воскресне» у превʼю
     }
     setRemoved(false);
     void qc.invalidateQueries({ queryKey: ['campaigns'] });

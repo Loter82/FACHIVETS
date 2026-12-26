@@ -35,6 +35,9 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
   private static readonly INTERVAL_MS = 3_000;
   private static readonly BATCH = 20;
   private static readonly BATCH_PAUSE_MS = 1_000;
+  private static readonly MAX_ATTEMPTS = 3;
+  private static readonly MAX_CONSECUTIVE_FAILS = 3;
+  private static readonly INFLIGHT_STALE_MS = 5 * 60_000;
   private stopped = false;
   private running = false;
   private starter: NodeJS.Timeout | null = null;
@@ -147,7 +150,13 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
     let last: SendResult = { ok: true };
     for (let i = 0; i < msg.parts.length; i++) {
       const isLast = i === msg.parts.length - 1;
-      last = await this.api.sendMessage(chat, msg.parts[i]!, isLast && markup ? { replyMarkup: markup } : undefined);
+      const opts = isLast && markup ? { replyMarkup: markup } : undefined;
+      last = await this.api.sendMessage(chat, msg.parts[i]!, opts);
+      // 429 після першої частини: чекаємо й повторюємо лише цю частину, щоб не дублювати надіслані.
+      for (let retry = 0; i > 0 && !last.ok && last.retryAfter !== undefined && retry < 3; retry++) {
+        await this.sleep(last.retryAfter * 1000);
+        last = await this.api.sendMessage(chat, msg.parts[i]!, opts);
+      }
       if (!last.ok) return last;
     }
     return last;
@@ -172,8 +181,10 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
 
   private async processCampaign(c: CampaignRow): Promise<void> {
     const allowed = new Set((await this.subscribers.customerChatIds(c.tenantId)).map(String));
-    let throttled = false;
-    while (!throttled && !this.stopped) {
+    const attempts = new Map<string, number>();
+    let consecutiveFails = 0;
+    let stop = false;
+    while (!stop && !this.stopped) {
       const batch = await this.prisma.campaignDelivery.findMany({
         where: { campaignId: c.id, status: 'PENDING' },
         take: CampaignSenderService.BATCH,
@@ -181,36 +192,68 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
       if (batch.length === 0) break;
       for (const d of batch) {
         const key = { campaignId_chatId: { campaignId: c.id, chatId: d.chatId } };
+        // Атомарно забираємо рядок: інший екземпляр API (накладання при деплої) його вже не візьме.
+        const claim = await this.prisma.campaignDelivery.updateMany({
+          where: { campaignId: c.id, chatId: d.chatId, status: 'PENDING' },
+          data: { status: 'INFLIGHT', sentAt: new Date() },
+        });
+        if (claim.count === 0) continue;
         if (!allowed.has(String(d.chatId))) {
-          await this.prisma.campaignDelivery.update({ where: key, data: { status: 'SKIPPED' } });
+          await this.prisma.campaignDelivery.update({ where: key, data: { status: 'SKIPPED', sentAt: null } });
           continue;
         }
         const res = await this.deliver(c, d.chatId);
         if (res.ok) {
+          consecutiveFails = 0;
           await this.prisma.campaignDelivery.update({ where: key, data: { status: 'SENT', sentAt: new Date() } });
         } else if (res.blocked) {
-          await this.prisma.campaignDelivery.update({ where: key, data: { status: 'BLOCKED' } });
+          consecutiveFails = 0;
+          await this.prisma.campaignDelivery.update({ where: key, data: { status: 'BLOCKED', sentAt: null } });
           await this.subscribers.revokeByChatId(c.tenantId, d.chatId);
         } else if (res.retryAfter !== undefined) {
+          await this.prisma.campaignDelivery.update({ where: key, data: { status: 'PENDING', sentAt: null } });
           await this.sleep(res.retryAfter * 1000);
-          throttled = true;
+          stop = true;
           break;
         } else {
           this.logger.warn(`Campaign ${c.id}: send failed: ${res.error}`);
-          await this.prisma.campaignDelivery.update({ where: key, data: { status: 'FAILED' } });
+          const attemptKey = String(d.chatId);
+          const n = (attempts.get(attemptKey) ?? 0) + 1;
+          attempts.set(attemptKey, n);
+          consecutiveFails++;
+          if (n >= CampaignSenderService.MAX_ATTEMPTS) {
+            await this.prisma.campaignDelivery.update({ where: key, data: { status: 'FAILED', sentAt: null } });
+          } else {
+            await this.prisma.campaignDelivery.update({ where: key, data: { status: 'PENDING', sentAt: null } });
+          }
+          // Кілька збоїв поспіль — схоже на мережу/Telegram: не спалюємо решту, повернемось на наступному tick.
+          if (consecutiveFails >= CampaignSenderService.MAX_CONSECUTIVE_FAILS) {
+            stop = true;
+            break;
+          }
         }
       }
-      if (!throttled) await this.sleep(CampaignSenderService.BATCH_PAUSE_MS);
+      if (!stop) await this.sleep(CampaignSenderService.BATCH_PAUSE_MS);
     }
     await this.finalize(c);
   }
 
-  /** Перераховує лічильники з доставок; без PENDING розсилка завершена. */
+  /** Перераховує лічильники з доставок; без PENDING/INFLIGHT розсилка завершена. */
   private async finalize(c: CampaignRow): Promise<void> {
+    // INFLIGHT довше за ліміт — процес упав посеред відправки: результат невідомий, повторно НЕ надсилаємо.
+    await this.prisma.campaignDelivery.updateMany({
+      where: {
+        campaignId: c.id,
+        status: 'INFLIGHT',
+        sentAt: { lt: new Date(Date.now() - CampaignSenderService.INFLIGHT_STALE_MS) },
+      },
+      data: { status: 'FAILED', sentAt: null },
+    });
     const count = (status: string) =>
       this.prisma.campaignDelivery.count({ where: { campaignId: c.id, status } });
-    const [pending, sent, failed, skipped, blocked] = await Promise.all([
+    const [pending, inflight, sent, failed, skipped, blocked] = await Promise.all([
       count('PENDING'),
+      count('INFLIGHT'),
       count('SENT'),
       count('FAILED'),
       count('SKIPPED'),
@@ -222,7 +265,7 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
         delivered: sent,
         failed: failed + skipped,
         blocked,
-        ...(pending === 0 ? { status: 'SENT', sentAt: new Date() } : {}),
+        ...(pending + inflight === 0 ? { status: 'SENT', sentAt: new Date() } : {}),
       },
     });
   }
