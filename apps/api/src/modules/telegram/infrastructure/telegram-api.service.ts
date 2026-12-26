@@ -10,12 +10,15 @@ export interface TelegramUpdate {
   };
 }
 
-export type SendResult = { ok: true } | { ok: false; blocked: boolean; error: string };
+export type SendResult =
+  | { ok: true; fileId?: string }
+  | { ok: false; blocked: boolean; error: string; retryAfter?: number };
 
 interface ApiResponse<T> {
   ok: boolean;
   result?: T;
   description?: string;
+  parameters?: { retry_after?: number };
 }
 
 /** Тонкий клієнт Telegram Bot API на fetch. Без TELEGRAM_BOT_TOKEN вимкнений. */
@@ -32,7 +35,7 @@ export class TelegramApiService {
 
   private async call<T>(
     method: string,
-    body: Record<string, unknown>,
+    body: Record<string, unknown> | FormData,
     timeoutMs: number,
   ): Promise<{ status: number; data: ApiResponse<T> }> {
     const ctrl = new AbortController();
@@ -40,8 +43,9 @@ export class TelegramApiService {
     try {
       const res = await fetch(`https://api.telegram.org/bot${this.token}/${method}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
+        // Для FormData content-type (з boundary) виставляє сам fetch.
+        ...(body instanceof FormData ? {} : { headers: { 'content-type': 'application/json' } }),
+        body: body instanceof FormData ? body : JSON.stringify(body),
         signal: ctrl.signal,
       });
       const data = (await res.json().catch(() => ({ ok: false }))) as ApiResponse<T>;
@@ -57,6 +61,29 @@ export class TelegramApiService {
     if (Date.now() - last < 10 * 60_000) return;
     this.lastWarnAt.set(text, Date.now());
     this.logger.warn(text);
+  }
+
+  /** Спільний розбір відповіді sendMessage/sendPhoto: blocked на 403, retryAfter на 429. */
+  private interpretSend(
+    status: number,
+    data: ApiResponse<{ photo?: Array<{ file_id: string }> }>,
+  ): SendResult {
+    if (data.ok) {
+      const photos = data.result?.photo;
+      const fileId = photos && photos.length > 0 ? photos[photos.length - 1]!.file_id : undefined;
+      return fileId ? { ok: true, fileId } : { ok: true };
+    }
+    const description = data.description ?? `HTTP ${status}`;
+    if (status === 429) {
+      return {
+        ok: false,
+        blocked: false,
+        error: this.scrub(description),
+        retryAfter: data.parameters?.retry_after ?? 5,
+      };
+    }
+    const blocked = status === 403 || /chat not found/i.test(description);
+    return { ok: false, blocked, error: this.scrub(description) };
   }
 
   async sendMessage(
@@ -77,10 +104,41 @@ export class TelegramApiService {
         },
         15_000,
       );
-      if (data.ok) return { ok: true };
-      const description = data.description ?? `HTTP ${status}`;
-      const blocked = status === 403 || /chat not found/i.test(description);
-      return { ok: false, blocked, error: this.scrub(description) };
+      return this.interpretSend(status, data);
+    } catch (err) {
+      return { ok: false, blocked: false, error: this.scrub((err as Error).message) };
+    }
+  }
+
+  /** Фото за file_id (JSON) або файлом (multipart); у відповіді повертає file_id для повторного використання. */
+  async sendPhoto(
+    chatId: number | bigint,
+    photo: { fileId: string } | { bytes: Buffer; mime: string },
+    caption: string,
+    opts?: { replyMarkup?: Record<string, unknown> },
+  ): Promise<SendResult> {
+    if (!this.enabled) return { ok: false, blocked: false, error: 'Telegram bot token is not set' };
+    try {
+      let body: Record<string, unknown> | FormData;
+      if ('fileId' in photo) {
+        body = {
+          chat_id: String(chatId),
+          photo: photo.fileId,
+          caption,
+          parse_mode: 'HTML',
+          ...(opts?.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
+        };
+      } else {
+        const form = new FormData();
+        form.set('chat_id', String(chatId));
+        form.set('caption', caption);
+        form.set('parse_mode', 'HTML');
+        if (opts?.replyMarkup) form.set('reply_markup', JSON.stringify(opts.replyMarkup));
+        form.set('photo', new Blob([new Uint8Array(photo.bytes)], { type: photo.mime }), `photo.${photo.mime.split('/')[1] ?? 'jpg'}`);
+        body = form;
+      }
+      const { status, data } = await this.call<{ photo?: Array<{ file_id: string }> }>('sendPhoto', body, 30_000);
+      return this.interpretSend(status, data);
     } catch (err) {
       return { ok: false, blocked: false, error: this.scrub((err as Error).message) };
     }
