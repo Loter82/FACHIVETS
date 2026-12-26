@@ -1,5 +1,7 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '@/prisma/prisma.module';
 import type { TelegramApiService, TelegramUpdate } from '../infrastructure/telegram-api.service';
+import type { PartnerCandidate, PartnerMatchService } from './partner-match.service';
 import { SubscribersService } from './subscribers.service';
 
 interface Row {
@@ -10,7 +12,10 @@ interface Row {
   firstName: string | null;
   approved: boolean;
   phone?: string | null;
+  dataSourceId?: string | null;
   partnerExternalId?: number | null;
+  clientSinceAt?: Date | null;
+  historySentAt?: Date | null;
   createdAt: Date;
 }
 
@@ -28,6 +33,8 @@ function setup() {
         rows.push(row);
         return row;
       },
+      findFirst: async ({ where }: { where: { tenantId: string; id: string } }) =>
+        rows.find((r) => r.tenantId === where.tenantId && r.id === where.id) ?? null,
       findMany: async ({ where }: { where: { tenantId: string; approved?: boolean } }) =>
         rows.filter(
           (r) => r.tenantId === where.tenantId && (where.approved === undefined || r.approved === where.approved),
@@ -51,14 +58,14 @@ function setup() {
         data,
       }: {
         where: { tenantId: string; id?: string; chatId?: bigint };
-        data: { approved: boolean };
+        data: Partial<Row>;
       }) => {
         let count = 0;
         for (const r of rows) {
           if (r.tenantId !== where.tenantId) continue;
           if (where.id !== undefined && r.id !== where.id) continue;
           if (where.chatId !== undefined && r.chatId !== where.chatId) continue;
-          r.approved = data.approved;
+          Object.assign(r, data);
           count++;
         }
         return { count };
@@ -76,7 +83,14 @@ function setup() {
       return { ok: true as const };
     },
   } as unknown as TelegramApiService;
-  return { rows, sent, service: new SubscribersService(prisma, api) };
+  const partners: PartnerCandidate[] = [];
+  const byPhone: Record<string, PartnerCandidate[]> = {};
+  const match = {
+    byPhone: async (_t: string, phone: string) => byPhone[phone] ?? [],
+    get: async (_t: string, ds: string, id: number) =>
+      partners.find((p) => p.dataSourceId === ds && p.partnerExternalId === id) ?? null,
+  } as unknown as PartnerMatchService;
+  return { rows, sent, partners, byPhone, service: new SubscribersService(prisma, api, match) };
 }
 
 const contactMsg = (chatId: number, fromId: number, contactUserId: number | undefined, phone: string): TelegramUpdate => ({
@@ -139,10 +153,10 @@ describe('SubscribersService', () => {
     expect(await service.approvedChatIds('t1')).toEqual([100n]);
   });
 
-  it('setApproved не чіпає підписника чужого tenant', async () => {
+  it('setApproved для підписника чужого tenant → NotFound і нічого не змінює', async () => {
     const { rows, service } = setup();
     await service.handleUpdate('t2', start(300));
-    await service.setApproved('t1', rows[0]!.id, true);
+    await expect(service.setApproved('t1', rows[0]!.id, true)).rejects.toThrow(NotFoundException);
     expect(rows[0]!.approved).toBe(false);
   });
   it('/start нового чату просить поділитися номером кнопкою request_contact', async () => {
@@ -200,5 +214,84 @@ describe('SubscribersService', () => {
     rows[0]!.partnerExternalId = 7;
     await service.handleUpdate('t1', start(100));
     expect(sent[sent.length - 1]!.text).toMatch(/чек/i);
+  });
+  describe('прив’язка і схвалення клієнтів', () => {
+    const partner: PartnerCandidate = { dataSourceId: 'ds', partnerExternalId: 7, name: 'Іваненко', cardNumber: '123' };
+
+    async function withPhone() {
+      const ctx = setup();
+      await ctx.service.handleUpdate('t1', contactMsg(100, 100, 100, '0671234567'));
+      return ctx;
+    }
+
+    it('підписника з телефоном без прив’язки не можна схвалити', async () => {
+      const { rows, service } = await withPhone();
+      await expect(service.setApproved('t1', rows[0]!.id, true)).rejects.toThrow(BadRequestException);
+      expect(rows[0]!.approved).toBe(false);
+    });
+
+    it('asStaff дозволяє схвалити підписника з телефоном без прив’язки', async () => {
+      const { rows, service } = await withPhone();
+      await service.setApproved('t1', rows[0]!.id, true, { asStaff: true });
+      expect(rows[0]!.approved).toBe(true);
+    });
+
+    it('підписника без телефону (персонал) схвалюється як раніше', async () => {
+      const { rows, service } = setup();
+      await service.handleUpdate('t1', start(100));
+      await service.setApproved('t1', rows[0]!.id, true);
+      expect(rows[0]!.approved).toBe(true);
+    });
+
+    it('link на неіснуючого партнера → NotFound', async () => {
+      const { rows, service } = await withPhone();
+      await expect(
+        service.link('t1', rows[0]!.id, { dataSourceId: 'ds', partnerExternalId: 99 }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('link ставить прив’язку, але не схвалює; схвалення клієнта фіксує clientSinceAt і скидає історію', async () => {
+      const { rows, partners, service } = await withPhone();
+      partners.push(partner);
+      rows[0]!.historySentAt = new Date(0);
+      await service.link('t1', rows[0]!.id, { dataSourceId: 'ds', partnerExternalId: 7 });
+      expect(rows[0]!).toMatchObject({ dataSourceId: 'ds', partnerExternalId: 7, approved: false });
+      const before = Date.now();
+      await service.setApproved('t1', rows[0]!.id, true);
+      expect(rows[0]!.approved).toBe(true);
+      expect(rows[0]!.clientSinceAt!.getTime()).toBeGreaterThanOrEqual(before);
+      expect(rows[0]!.historySentAt).toBeNull();
+    });
+
+    it('link(null) знімає прив’язку і схвалення', async () => {
+      const { rows, partners, service } = await withPhone();
+      partners.push(partner);
+      await service.link('t1', rows[0]!.id, { dataSourceId: 'ds', partnerExternalId: 7 });
+      await service.setApproved('t1', rows[0]!.id, true);
+      await service.link('t1', rows[0]!.id, null);
+      expect(rows[0]!).toMatchObject({ partnerExternalId: null, dataSourceId: null, approved: false });
+    });
+
+    it('list: кандидати лише для неприв’язаних з телефоном; кілька кандидатів не прив’язуються самі', async () => {
+      const { rows, partners, byPhone, service } = await withPhone();
+      const other = { ...partner, partnerExternalId: 8, name: 'Іваненко Др.' };
+      byPhone['0671234567'] = [partner, other];
+      let list = await service.list('t1');
+      expect(list[0]!.candidates).toHaveLength(2);
+      expect(list[0]!.partner).toBeNull();
+      expect(rows[0]!.partnerExternalId ?? null).toBeNull();
+      partners.push(partner);
+      await service.link('t1', rows[0]!.id, { dataSourceId: 'ds', partnerExternalId: 7 });
+      list = await service.list('t1');
+      expect(list[0]!.candidates).toEqual([]);
+      expect(list[0]!.partner).toEqual(partner);
+    });
+
+    it('зняття схвалення завжди дозволене', async () => {
+      const { rows, service } = await withPhone();
+      rows[0]!.approved = true;
+      await service.setApproved('t1', rows[0]!.id, false);
+      expect(rows[0]!.approved).toBe(false);
+    });
   });
 });

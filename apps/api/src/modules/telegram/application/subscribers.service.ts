@@ -1,6 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.module';
 import { TelegramApiService, type TelegramUpdate } from '../infrastructure/telegram-api.service';
+import type { PartnerCandidate } from './partner-match.service';
+import { PartnerMatchService } from './partner-match.service';
 import { normalizePhone } from './phone';
 
 const SHARE_KEYBOARD = {
@@ -15,6 +17,11 @@ export interface SubscriberDto {
   username: string | null;
   firstName: string | null;
   approved: boolean;
+  phone: string | null;
+  /** Прив'язаний партнер Unipro (клієнт); null = персонал або ще не прив'язано. */
+  partner: PartnerCandidate | null;
+  /** Підказки за телефоном — лише для неприв'язаних підписників з телефоном. */
+  candidates: PartnerCandidate[];
   createdAt: Date;
 }
 
@@ -23,6 +30,7 @@ export class SubscribersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly api: TelegramApiService,
+    private readonly match: PartnerMatchService,
   ) {}
 
   /** Обробляє оновлення від Telegram: /start, /stop і контакт (номер телефону). */
@@ -123,18 +131,82 @@ export class SubscribersService {
       where: { tenantId },
       orderBy: { createdAt: 'desc' },
     });
-    return rows.map((r) => ({
-      id: r.id,
-      chatId: String(r.chatId),
-      username: r.username,
-      firstName: r.firstName,
-      approved: r.approved,
-      createdAt: r.createdAt,
-    }));
+    const out: SubscriberDto[] = [];
+    for (const r of rows) {
+      const linked = r.partnerExternalId != null && r.dataSourceId != null;
+      const partner = linked ? await this.match.get(tenantId, r.dataSourceId!, r.partnerExternalId!) : null;
+      const candidates = !linked && r.phone ? await this.match.byPhone(tenantId, r.phone) : [];
+      out.push({
+        id: r.id,
+        chatId: String(r.chatId),
+        username: r.username,
+        firstName: r.firstName,
+        approved: r.approved,
+        phone: r.phone ?? null,
+        partner,
+        candidates,
+        createdAt: r.createdAt,
+      });
+    }
+    return out;
   }
 
-  async setApproved(tenantId: string, id: string, approved: boolean): Promise<void> {
-    await this.prisma.telegramSubscriber.updateMany({ where: { tenantId, id }, data: { approved } });
+  private async mustFind(tenantId: string, id: string) {
+    const sub = await this.prisma.telegramSubscriber.findFirst({ where: { tenantId, id } });
+    if (!sub) throw new NotFoundException('Підписника не знайдено');
+    return sub;
+  }
+
+  /**
+   * Схвалення. Підписника з телефоном (потенційний клієнт) без прив'язки схвалити не можна,
+   * інакше він отримав би стрічку всіх продажів; для співробітника є явний asStaff.
+   */
+  async setApproved(
+    tenantId: string,
+    id: string,
+    approved: boolean,
+    opts?: { asStaff?: boolean },
+  ): Promise<void> {
+    const sub = await this.mustFind(tenantId, id);
+    if (!approved) {
+      await this.prisma.telegramSubscriber.updateMany({ where: { tenantId, id }, data: { approved: false } });
+      return;
+    }
+    const isClient = sub.partnerExternalId != null;
+    if (!isClient && sub.phone && !opts?.asStaff) {
+      throw new BadRequestException(
+        'Спершу прив’яжіть підписника до клієнта або схваліть його як персонал.',
+      );
+    }
+    const data: { approved: boolean; clientSinceAt?: Date; historySentAt?: null } = { approved: true };
+    if (isClient && !sub.approved) {
+      data.clientSinceAt = new Date();
+      data.historySentAt = null;
+    }
+    await this.prisma.telegramSubscriber.updateMany({ where: { tenantId, id }, data });
+  }
+
+  /** Прив'язка до партнера (null — зняття). Будь-яка зміна прив'язки знімає схвалення. */
+  async link(
+    tenantId: string,
+    id: string,
+    target: { dataSourceId: string; partnerExternalId: number } | null,
+  ): Promise<void> {
+    await this.mustFind(tenantId, id);
+    if (target) {
+      const partner = await this.match.get(tenantId, target.dataSourceId, target.partnerExternalId);
+      if (!partner) throw new NotFoundException('Партнера не знайдено');
+    }
+    await this.prisma.telegramSubscriber.updateMany({
+      where: { tenantId, id },
+      data: {
+        dataSourceId: target?.dataSourceId ?? null,
+        partnerExternalId: target?.partnerExternalId ?? null,
+        approved: false,
+        clientSinceAt: null,
+        historySentAt: null,
+      },
+    });
   }
 
   async approvedChatIds(tenantId: string): Promise<bigint[]> {
