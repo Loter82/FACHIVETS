@@ -5,7 +5,8 @@ export interface TelegramUpdate {
   message?: {
     chat: { id: number };
     text?: string;
-    from?: { username?: string; first_name?: string };
+    from?: { id?: number; username?: string; first_name?: string };
+    contact?: { phone_number: string; user_id?: number };
   };
 }
 
@@ -58,7 +59,11 @@ export class TelegramApiService {
     this.logger.warn(text);
   }
 
-  async sendMessage(chatId: number | bigint, html: string): Promise<SendResult> {
+  async sendMessage(
+    chatId: number | bigint,
+    html: string,
+    opts?: { replyMarkup?: Record<string, unknown> },
+  ): Promise<SendResult> {
     if (!this.enabled) return { ok: false, blocked: false, error: 'Telegram bot token is not set' };
     try {
       const { status, data } = await this.call(
@@ -68,6 +73,7 @@ export class TelegramApiService {
           text: html,
           parse_mode: 'HTML',
           disable_web_page_preview: true,
+          ...(opts?.replyMarkup ? { reply_markup: opts.replyMarkup } : {}),
         },
         15_000,
       );

@@ -32,6 +32,13 @@ describe('TelegramApiService', () => {
     });
   });
 
+  it('sendMessage з replyMarkup кладе reply_markup у запит', async () => {
+    const f = mockFetch(async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) }));
+    await new TelegramApiService().sendMessage(42, 'x', { replyMarkup: { remove_keyboard: true } });
+    const body = JSON.parse(String(f.mock.calls[0]![1]?.body));
+    expect(body.reply_markup).toEqual({ remove_keyboard: true });
+  });
+
   it('403 → blocked', async () => {
     mockFetch(async () => ({
       ok: false,
