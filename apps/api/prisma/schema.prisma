@@ -653,11 +653,33 @@ model TelegramSubscriber {
   username  String?
   firstName String?
   approved  Boolean  @default(false)
+  /// Підтверджений Telegram телефон (лише цифри), якщо клієнт поділився номером.
+  phone     String?
+  /// Прив'язка до партнера Unipro: порожня = персонал (стрічка всіх продажів), заповнена = клієнт.
+  dataSourceId      String?
+  partnerExternalId Int?
+  /// Момент схвалення клієнта: нові покупки надсилаються лише після нього.
+  clientSinceAt     DateTime?
+  /// Коли клієнту надіслано «історію» (останній чек) після схвалення.
+  historySentAt     DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([tenantId, chatId])
+  @@index([tenantId, partnerExternalId])
   @@map("telegram_subscribers")
+}
+
+/// Чеки, надіслані клієнтам (по одному на документ і чат).
+model CustomerSaleNotification {
+  tenantId           String
+  dataSourceId       String
+  documentExternalId BigInt
+  chatId             BigInt
+  sentAt             DateTime @default(now())
+
+  @@id([tenantId, dataSourceId, documentExternalId, chatId])
+  @@map("customer_sale_notifications")
 }
 
 /// Продажі, про які вже сповіщено в Telegram (рівно одне сповіщення на документ).
