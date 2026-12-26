@@ -11,6 +11,7 @@ import { SettingsSourcesPage } from '@/features/data-sources/SettingsSourcesPage
 import { SchemaInspectorPage } from '@/features/data-sources/SchemaInspectorPage';
 import { SyncPage } from '@/features/sync/SyncPage';
 import { SegmentsPage } from '@/features/segments/SegmentsPage';
+import { CampaignsPage } from '@/features/campaigns/CampaignsPage';
 import { TelegramPage } from '@/features/telegram/TelegramPage';
 import { PlaceholderPage } from '@/pages/PlaceholderPage';
 import { PlatformLayout } from '@/features/platform/PlatformLayout';
@@ -58,7 +59,7 @@ export default function App() {
         />
         <Route
           path="campaigns"
-          element={<PlaceholderPage title="Кампанії" description="SMS / Email / Viber / Telegram" />}
+          element={<CampaignsPage />}
         />
         <Route
           path="automation"

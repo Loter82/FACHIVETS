@@ -702,3 +702,44 @@ model TelegramFeedState {
   @@id([tenantId, dataSourceId])
   @@map("telegram_feed_state")
 }
+
+/// Рекламні пости для розсилки клієнтам у Telegram.
+model Campaign {
+  id             String    @id @default(cuid())
+  tenantId       String
+  title          String
+  body           String    @default("")
+  linkUrl        String?
+  linkLabel      String    @default("Детальніше")
+  /// Позиції поста: [{ dataSourceId, goodExternalId, name, oldPrice?, newPrice? }].
+  items          Json      @default("[]")
+  photo          Bytes?
+  photoMime      String?
+  /// Кеш file_id від Telegram після першої відправки фото.
+  telegramFileId String?
+  /// DRAFT | SENDING | SENT
+  status         String    @default("DRAFT")
+  total          Int       @default(0)
+  delivered      Int       @default(0)
+  failed         Int       @default(0)
+  blocked        Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  sentAt         DateTime?
+
+  @@index([tenantId, createdAt])
+  @@map("campaigns")
+}
+
+/// Доставка поста конкретному чату (один раз на чат).
+model CampaignDelivery {
+  campaignId String
+  chatId     BigInt
+  /// PENDING | INFLIGHT | SENT | FAILED | BLOCKED | SKIPPED
+  status     String    @default("PENDING")
+  sentAt     DateTime?
+
+  @@id([campaignId, chatId])
+  @@index([campaignId, status])
+  @@map("campaign_deliveries")
+}

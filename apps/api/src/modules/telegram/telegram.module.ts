@@ -11,6 +11,6 @@ import { TelegramController } from './presentation/telegram.controller';
   imports: [PrismaModule],
   controllers: [TelegramController],
   providers: [TelegramApiService, PartnerMatchService, SubscribersService, SalesFeedService, BotPollerService],
-  exports: [SalesFeedService],
+  exports: [SalesFeedService, TelegramApiService, SubscribersService],
 })
 export class TelegramModule {}
