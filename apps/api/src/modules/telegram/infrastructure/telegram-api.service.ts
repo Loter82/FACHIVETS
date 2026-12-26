@@ -66,10 +66,10 @@ export class TelegramApiService {
   /** Спільний розбір відповіді sendMessage/sendPhoto: blocked на 403, retryAfter на 429. */
   private interpretSend(
     status: number,
-    data: ApiResponse<{ photo?: Array<{ file_id: string }> }>,
+    data: ApiResponse<unknown>,
   ): SendResult {
     if (data.ok) {
-      const photos = data.result?.photo;
+      const photos = (data.result as { photo?: Array<{ file_id: string }> } | undefined)?.photo;
       const fileId = photos && photos.length > 0 ? photos[photos.length - 1]!.file_id : undefined;
       return fileId ? { ok: true, fileId } : { ok: true };
     }
