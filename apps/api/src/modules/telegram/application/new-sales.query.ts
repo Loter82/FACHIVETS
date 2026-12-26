@@ -26,18 +26,47 @@ interface ItemRow {
 }
 
 /**
- * Нові (ще не надіслані) продажі джерела, від найстаріших. Правило дедупу чек↔видаткова
- * тут власне й свідомо відрізняється від дашбордного (saleDocPredicateSql): у даних Unipro
- * поширені treeId '.' і transactId 0, які дашборд вважає спільними, тож для стрічки вони
- * не є ознакою пари. Беремо лише документи з позиціями: у даних усі чеки й порожні
- * накладні мають itemsCount=0 і є платежами/чернетками, а не продажами. Документ має
- * «відлежатись» хвилину, щоб недописаний у Unipro запис встиг перезаписатись синком.
+ * Спільні умови «це продаж» для стрічки персоналу й чеків клієнтам. Правило дедупу
+ * чек↔видаткова тут власне й свідомо відрізняється від дашбордного (saleDocPredicateSql):
+ * у даних Unipro поширені treeId '.' і transactId 0, які дашборд вважає спільними, тож для
+ * стрічки вони не є ознакою пари. Беремо лише документи з позиціями: у даних усі чеки й
+ * порожні накладні мають itemsCount=0 і є платежами/чернетками, а не продажами. Документ
+ * має «відлежатись» хвилину, щоб недописаний у Unipro запис встиг перезаписатись синком.
  */
-export async function findNewSales(
+function saleConditions(tenantId: string, dataSourceId: string): Prisma.Sql {
+  return Prisma.sql`
+        d."tenantId" = ${tenantId}
+        AND d."dataSourceId" = ${dataSourceId}
+        AND d."state" = 0
+        AND d."docType" IN (2, 4)
+        AND d."itemsCount" > 0
+        AND d."createdAt" < now() - interval '1 minute'
+        AND NOT (
+          d."docType" = 4 AND (
+            (
+              d."treeId" IS NOT NULL AND d."treeId" NOT IN ('', '.') AND EXISTS (
+                SELECT 1 FROM mirror_documents w
+                WHERE w."tenantId" = d."tenantId" AND w."dataSourceId" = d."dataSourceId"
+                  AND w."docType" = 2 AND w."state" = 0 AND w."treeId" = d."treeId"
+              )
+            )
+            OR (
+              d."transactId" IS NOT NULL AND d."transactId" <> 0 AND EXISTS (
+                SELECT 1 FROM mirror_documents w
+                WHERE w."tenantId" = d."tenantId" AND w."dataSourceId" = d."dataSourceId"
+                  AND w."docType" = 2 AND w."state" = 0 AND w."transactId" = d."transactId"
+              )
+            )
+          )
+        )`;
+}
+
+async function selectSales(
   prisma: PrismaService,
   tenantId: string,
   dataSourceId: string,
-  baselineAt: Date,
+  extra: Prisma.Sql,
+  order: Prisma.Sql,
   limit: number,
 ): Promise<NewSale[]> {
   const docs = await prisma.$queryRaw<DocRow[]>(Prisma.sql`
@@ -47,40 +76,10 @@ export async function findNewSales(
     LEFT JOIN mirror_partners p
       ON p."tenantId" = d."tenantId" AND p."dataSourceId" = d."dataSourceId"
      AND p."externalId" = d."partnerId"
-    WHERE d."tenantId" = ${tenantId}
-      AND d."dataSourceId" = ${dataSourceId}
-      AND d."state" = 0
-      AND d."docType" IN (2, 4)
-      AND d."createdAt" >= ${baselineAt}
-      AND d."dateTime" > now() - interval '1 day'
-      AND d."itemsCount" > 0
-      AND d."createdAt" < now() - interval '1 minute'
-      AND lower(btrim(COALESCE(p."displayName", p."name", ''))) <> 'база'
-      AND NOT EXISTS (
-        SELECT 1 FROM sale_notifications n
-        WHERE n."tenantId" = d."tenantId" AND n."dataSourceId" = d."dataSourceId"
-          AND n."documentExternalId" = d."externalId"
-      )
-      AND NOT (
-        d."docType" = 4 AND (
-          (
-            d."treeId" IS NOT NULL AND d."treeId" NOT IN ('', '.') AND EXISTS (
-              SELECT 1 FROM mirror_documents w
-              WHERE w."tenantId" = d."tenantId" AND w."dataSourceId" = d."dataSourceId"
-                AND w."docType" = 2 AND w."state" = 0 AND w."treeId" = d."treeId"
-            )
-          )
-          OR (
-            d."transactId" IS NOT NULL AND d."transactId" <> 0 AND EXISTS (
-              SELECT 1 FROM mirror_documents w
-              WHERE w."tenantId" = d."tenantId" AND w."dataSourceId" = d."dataSourceId"
-                AND w."docType" = 2 AND w."state" = 0 AND w."transactId" = d."transactId"
-            )
-          )
-        )
-      )
-    ORDER BY d."dateTime" ASC, d."externalId" ASC
-    LIMIT ${limit}
+    WHERE ${saleConditions(tenantId, dataSourceId)}
+      AND ${extra}
+    ORDER BY ${order}
+    LIMIT ${Prisma.raw(String(Math.trunc(limit)))}
   `);
   if (docs.length === 0) return [];
 
@@ -116,4 +115,84 @@ export async function findNewSales(
     total: Number(d.docSum ?? 0),
     lines: byDoc.get(String(d.externalId)) ?? [],
   }));
+}
+
+/** Нові (ще не надіслані персоналу) продажі джерела, від найстаріших. */
+export async function findNewSales(
+  prisma: PrismaService,
+  tenantId: string,
+  dataSourceId: string,
+  baselineAt: Date,
+  limit: number,
+): Promise<NewSale[]> {
+  return selectSales(
+    prisma,
+    tenantId,
+    dataSourceId,
+    Prisma.sql`
+      d."createdAt" >= ${baselineAt}
+      AND d."dateTime" > now() - interval '1 day'
+      AND lower(btrim(COALESCE(p."displayName", p."name", ''))) <> 'база'
+      AND NOT EXISTS (
+        SELECT 1 FROM sale_notifications n
+        WHERE n."tenantId" = d."tenantId" AND n."dataSourceId" = d."dataSourceId"
+          AND n."documentExternalId" = d."externalId"
+      )`,
+    Prisma.sql`d."dateTime" ASC, d."externalId" ASC`,
+    limit,
+  );
+}
+
+/** Умова «цьому чату цей чек ще не надсилали». Маркер стрічки персоналу тут не враховується. */
+function notSentToChat(chatId: bigint): Prisma.Sql {
+  return Prisma.sql`NOT EXISTS (
+        SELECT 1 FROM customer_sale_notifications c
+        WHERE c."tenantId" = d."tenantId" AND c."dataSourceId" = d."dataSourceId"
+          AND c."documentExternalId" = d."externalId" AND c."chatId" = ${chatId}
+      )`;
+}
+
+/** Нові покупки партнера, ще не надіслані цьому чату, не раніше моменту схвалення; від найстаріших. */
+export async function findCustomerSales(
+  prisma: PrismaService,
+  tenantId: string,
+  dataSourceId: string,
+  partnerExternalId: number,
+  chatId: bigint,
+  since: Date,
+  limit: number,
+): Promise<NewSale[]> {
+  return selectSales(
+    prisma,
+    tenantId,
+    dataSourceId,
+    Prisma.sql`
+      d."partnerId" = ${partnerExternalId}
+      AND d."createdAt" >= ${since}
+      AND d."dateTime" > now() - interval '1 day'
+      AND ${notSentToChat(chatId)}`,
+    Prisma.sql`d."dateTime" ASC, d."externalId" ASC`,
+    limit,
+  );
+}
+
+/** Останній чек партнера будь-якого віку (історія після схвалення); null, якщо покупок немає. */
+export async function findLatestCustomerSale(
+  prisma: PrismaService,
+  tenantId: string,
+  dataSourceId: string,
+  partnerExternalId: number,
+  chatId: bigint,
+): Promise<NewSale | null> {
+  const sales = await selectSales(
+    prisma,
+    tenantId,
+    dataSourceId,
+    Prisma.sql`
+      d."partnerId" = ${partnerExternalId}
+      AND ${notSentToChat(chatId)}`,
+    Prisma.sql`d."dateTime" DESC, d."externalId" DESC`,
+    1,
+  );
+  return sales[0] ?? null;
 }

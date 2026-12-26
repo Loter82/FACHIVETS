@@ -47,18 +47,14 @@ function isRetail(name: string | null): boolean {
 }
 
 /**
- * Текст повідомлення(нь) про продаж. Шапка лише в першій частині, підсумок —
- * в останній; жоден рядок позиції не розрізається.
+ * Збирає повідомлення ≤ 4096: шапка лише в першій частині, підсумок — в останній;
+ * жоден рядок позиції не розрізається.
  */
-export function formatSaleMessages(sale: SaleForMessage): string[] {
-  const client = isRetail(sale.partnerName) ? 'Роздріб' : escapeHtml(sale.partnerName!.trim());
-  const header = `🛒 <b>Новий продаж</b>\nКлієнт: ${client}\nЧас: ${wallClock(sale.dateTime)}\n`;
-  const footer = `\n<b>Разом: ${MONEY.format(sale.total)} грн</b>`;
+function buildParts(header: string, lines: SaleLine[], footer: string): string[] {
   const budget = TELEGRAM_MAX_LEN - footer.length;
-
   const parts: string[] = [];
   let current = header;
-  for (const l of sale.lines) {
+  for (const l of lines) {
     let line = `• ${escapeHtml(l.name)} × ${QTY.format(l.qtty)}`;
     if (line.length + 1 > budget - header.length) line = line.slice(0, budget - header.length - 2);
     if (current.length + line.length + 1 > budget) {
@@ -69,4 +65,17 @@ export function formatSaleMessages(sale: SaleForMessage): string[] {
   }
   parts.push(current.trimEnd() + footer);
   return parts;
+}
+
+/** Текст повідомлення(нь) про продаж для персоналу. */
+export function formatSaleMessages(sale: SaleForMessage): string[] {
+  const client = isRetail(sale.partnerName) ? 'Роздріб' : escapeHtml(sale.partnerName!.trim());
+  const header = `🛒 <b>Новий продаж</b>\nКлієнт: ${client}\nЧас: ${wallClock(sale.dateTime)}\n`;
+  return buildParts(header, sale.lines, `\n<b>Разом: ${MONEY.format(sale.total)} грн</b>`);
+}
+
+/** Чек для самого покупця: без назви партнера й службових полів. */
+export function formatCustomerReceiptMessages(sale: SaleForMessage): string[] {
+  const header = `🧾 <b>Дякуємо за покупку!</b>\nДата: ${wallClock(sale.dateTime)}\n`;
+  return buildParts(header, sale.lines, `\n<b>Разом: ${MONEY.format(sale.total)} грн</b>`);
 }

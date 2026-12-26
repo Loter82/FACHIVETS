@@ -1,4 +1,9 @@
-import { escapeHtml, formatSaleMessages, TELEGRAM_MAX_LEN } from './sale-message';
+import {
+  escapeHtml,
+  formatCustomerReceiptMessages,
+  formatSaleMessages,
+  TELEGRAM_MAX_LEN,
+} from './sale-message';
 
 const base = {
   partnerName: 'ТОВ Ромашка',
@@ -65,4 +70,35 @@ describe('formatSaleMessages', () => {
 
 describe('escapeHtml', () => {
   it('екранує & < >', () => expect(escapeHtml('a&b<c>')).toBe('a&amp;b&lt;c&gt;'));
+});
+
+describe('formatCustomerReceiptMessages', () => {
+  it('дякує, показує дату, позиції й суму, без назви партнера', () => {
+    const parts = formatCustomerReceiptMessages(base);
+    expect(parts).toHaveLength(1);
+    expect(parts[0]).toContain('Дякуємо за покупку');
+    expect(parts[0]).toContain('01.12.2026 07:05');
+    expect(parts[0]).toContain('Цвях 50 × 2');
+    expect(parts[0]).toContain('Разом: 1 234,50 грн');
+    expect(parts[0]).not.toContain('Ромашка');
+    expect(parts[0]).not.toContain('Клієнт:');
+  });
+
+  it('екранує HTML у назвах товарів', () => {
+    const parts = formatCustomerReceiptMessages({
+      ...base,
+      lines: [{ name: 'Болт <M8> & гайка', qtty: 1, sum: 5 }],
+    });
+    expect(parts[0]).toContain('Болт &lt;M8&gt; &amp; гайка');
+  });
+
+  it('довгий чек ділиться на частини ≤ 4096, підсумок лише в останній', () => {
+    const lines = Array.from({ length: 400 }, (_, i) => ({ name: `Товар довга назва номер ${i}`, qtty: 1, sum: 1 }));
+    const parts = formatCustomerReceiptMessages({ ...base, lines, total: 400 });
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) expect(p.length).toBeLessThanOrEqual(TELEGRAM_MAX_LEN);
+    expect(parts[0]).toContain('Дякуємо за покупку');
+    expect(parts.slice(0, -1).some((p) => p.includes('Разом'))).toBe(false);
+    expect(parts[parts.length - 1]).toContain('Разом');
+  });
 });
