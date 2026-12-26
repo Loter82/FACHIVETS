@@ -20,10 +20,21 @@ interface Row {
 /** Група «Постачальники» в Unipro: постачальників клієнтами бота не вважаємо. */
 const SUPPLIER_GROUP_ID = 3;
 
+/** Анонімні партнери: роздріб («Покупець основний»/без імені) і «база» — клієнтами бота бути не можуть. */
+const ANONYMOUS_NAMES = ['', 'покупець основний', 'база'];
+export function isAnonymousPartner(name: string | null | undefined): boolean {
+  return ANONYMOUS_NAMES.includes((name ?? '').trim().toLowerCase());
+}
+
+/** Той самий список для SQL-умов (константа, не користувацький ввід). */
+const ANONYMOUS_SQL = Prisma.raw(
+  `lower(btrim(COALESCE(p."displayName", p."name", ''))) NOT IN (${ANONYMOUS_NAMES.map((n) => `'${n}'`).join(', ')})`,
+);
+
 const toCandidate = (r: Row): PartnerCandidate => ({
   dataSourceId: r.dataSourceId,
   partnerExternalId: Number(r.partnerExternalId),
-  name: r.name?.trim() || `Партнер №${r.partnerExternalId}`,
+  name: r.name?.trim() ?? '',
   cardNumber: r.cardNumber ?? null,
 });
 
@@ -42,6 +53,7 @@ export class PartnerMatchService {
       FROM mirror_partners p
       WHERE p."tenantId" = ${tenantId}
         AND COALESCE(p."groupId", 0) <> ${SUPPLIER_GROUP_ID}
+        AND ${ANONYMOUS_SQL}
         AND EXISTS (
           SELECT 1 FROM jsonb_array_elements_text(p."phones") t
           WHERE right(regexp_replace(t, '\\D', '', 'g'), 9) = ${key}
@@ -63,6 +75,7 @@ export class PartnerMatchService {
       FROM mirror_partners p
       WHERE p."tenantId" = ${tenantId}
         AND COALESCE(p."groupId", 0) <> ${SUPPLIER_GROUP_ID}
+        AND ${ANONYMOUS_SQL}
         AND (COALESCE(p."displayName", p."name", '') ILIKE ${like} OR p."cardNumber" ILIKE ${like})
       ORDER BY p."name" NULLS LAST
       LIMIT 20

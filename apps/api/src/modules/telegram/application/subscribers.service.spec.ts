@@ -120,7 +120,7 @@ describe('SubscribersService', () => {
   it('повторний /start не скидає схвалення', async () => {
     const { rows, sent, service } = setup();
     await service.handleUpdate('t1', start(100));
-    await service.setApproved('t1', rows[0]!.id, true);
+    await service.setApproved('t1', rows[0]!.id, true, { asStaff: true });
     await service.handleUpdate('t1', start(100, '/start'));
     expect(rows).toHaveLength(1);
     expect(rows[0]!.approved).toBe(true);
@@ -138,7 +138,7 @@ describe('SubscribersService', () => {
   it('revokeByChatId знімає схвалення', async () => {
     const { rows, service } = setup();
     await service.handleUpdate('t1', start(100));
-    await service.setApproved('t1', rows[0]!.id, true);
+    await service.setApproved('t1', rows[0]!.id, true, { asStaff: true });
     await service.revokeByChatId('t1', 100n);
     expect(rows[0]!.approved).toBe(false);
   });
@@ -148,8 +148,8 @@ describe('SubscribersService', () => {
     await service.handleUpdate('t1', start(100));
     await service.handleUpdate('t1', start(200));
     await service.handleUpdate('t2', start(300));
-    await service.setApproved('t1', rows[0]!.id, true);
-    await service.setApproved('t2', rows[2]!.id, true);
+    await service.setApproved('t1', rows[0]!.id, true, { asStaff: true });
+    await service.setApproved('t2', rows[2]!.id, true, { asStaff: true });
     rows[1]!.approved = true;
     rows[1]!.partnerExternalId = 7;
     expect(await service.staffChatIds('t1')).toEqual([100n]);
@@ -203,7 +203,7 @@ describe('SubscribersService', () => {
   it('/stop знімає схвалення', async () => {
     const { rows, sent, service } = setup();
     await service.handleUpdate('t1', start(100));
-    await service.setApproved('t1', rows[0]!.id, true);
+    await service.setApproved('t1', rows[0]!.id, true, { asStaff: true });
     await service.handleUpdate('t1', start(100, '/stop'));
     expect(rows[0]!.approved).toBe(false);
     expect(sent[sent.length - 1]!.text).toMatch(/вимкнен|більше не/i);
@@ -238,10 +238,12 @@ describe('SubscribersService', () => {
       expect(rows[0]!.approved).toBe(true);
     });
 
-    it('підписника без телефону (персонал) схвалюється як раніше', async () => {
+    it('будь-який непривʼязаний підписник (і без телефону) схвалюється лише явно як персонал', async () => {
       const { rows, service } = setup();
       await service.handleUpdate('t1', start(100));
-      await service.setApproved('t1', rows[0]!.id, true);
+      await expect(service.setApproved('t1', rows[0]!.id, true)).rejects.toThrow(BadRequestException);
+      expect(rows[0]!.approved).toBe(false);
+      await service.setApproved('t1', rows[0]!.id, true, { asStaff: true });
       expect(rows[0]!.approved).toBe(true);
     });
 
@@ -314,5 +316,98 @@ describe('SubscribersService', () => {
     await service.handleUpdate('t1', start(100));
     await service.markHistorySent('t1', rows[0]!.id);
     expect(rows[0]!.historySentAt).toBeInstanceOf(Date);
+  });
+  describe('повідомлення клієнту', () => {
+    const partner: PartnerCandidate = { dataSourceId: 'ds', partnerExternalId: 7, name: 'Іваненко', cardNumber: '123' };
+
+    async function linked() {
+      const ctx = setup();
+      ctx.partners.push(partner);
+      await ctx.service.handleUpdate('t1', contactMsg(100, 100, 100, '0671234567'));
+      await ctx.service.link('t1', ctx.rows[0]!.id, { dataSourceId: 'ds', partnerExternalId: 7 });
+      ctx.sent.length = 0;
+      return ctx;
+    }
+
+    it('привітання при /start пояснює, що тут будуть чеки, і просить номер', async () => {
+      const { sent, service } = setup();
+      await service.handleUpdate('t1', start(100));
+      expect(sent[0]!.text).toMatch(/Вітаємо/);
+      expect(sent[0]!.text).toMatch(/чек/i);
+      expect(sent[0]!.text).toMatch(/номер/i);
+    });
+
+    it('після отримання номера клієнт знає, що його перевірять і повідомлять', async () => {
+      const { sent, service } = setup();
+      await service.handleUpdate('t1', contactMsg(100, 100, 100, '0671234567'));
+      expect(sent[sent.length - 1]!.text).toMatch(/повідомимо/i);
+    });
+
+    it('схвалення клієнта надсилає йому повідомлення про підтвердження номера', async () => {
+      const { rows, sent, service } = await linked();
+      await service.setApproved('t1', rows[0]!.id, true);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.chatId).toBe(100n);
+      expect(sent[0]!.text).toMatch(/підтверджено/i);
+      expect(sent[0]!.text).toMatch(/чек/i);
+    });
+
+    it('повторне схвалення вже схваленого не дублює повідомлення', async () => {
+      const { rows, sent, service } = await linked();
+      await service.setApproved('t1', rows[0]!.id, true);
+      await service.setApproved('t1', rows[0]!.id, true);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('схвалення персоналу повідомляє про підключення до стрічки продажів', async () => {
+      const { rows, sent, service } = setup();
+      await service.handleUpdate('t1', start(100));
+      sent.length = 0;
+      await service.setApproved('t1', rows[0]!.id, true, { asStaff: true });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.text).toMatch(/продаж/i);
+    });
+
+    it('зняття схвалення нічого не надсилає', async () => {
+      const { rows, sent, service } = await linked();
+      await service.setApproved('t1', rows[0]!.id, true);
+      sent.length = 0;
+      await service.setApproved('t1', rows[0]!.id, false);
+      expect(sent).toHaveLength(0);
+    });
+
+    it('збій відправки повідомлення не ламає схвалення', async () => {
+      const ctx = await linked();
+      (ctx.service as unknown as { api: { sendMessage: () => Promise<never> } }).api.sendMessage = async () => {
+        throw new Error('network');
+      };
+      await expect(ctx.service.setApproved('t1', ctx.rows[0]!.id, true)).resolves.toBeUndefined();
+      expect(ctx.rows[0]!.approved).toBe(true);
+    });
+  });
+  describe('виправлення за результатами рев’ю', () => {
+    const partner: PartnerCandidate = { dataSourceId: 'ds', partnerExternalId: 7, name: 'Іваненко', cardNumber: '123' };
+
+    it('повторне схвалення після /stop НЕ скидає історію (інакше піде «останній неотриманий» старий чек)', async () => {
+      const { rows, partners, service } = setup();
+      partners.push(partner);
+      await service.handleUpdate('t1', contactMsg(100, 100, 100, '0671234567'));
+      await service.link('t1', rows[0]!.id, { dataSourceId: 'ds', partnerExternalId: 7 });
+      await service.setApproved('t1', rows[0]!.id, true);
+      const sentAt = new Date('2026-12-26T10:00:00Z');
+      rows[0]!.historySentAt = sentAt;
+      await service.setApproved('t1', rows[0]!.id, false);
+      await service.setApproved('t1', rows[0]!.id, true);
+      expect(rows[0]!.historySentAt).toEqual(sentAt);
+    });
+
+    it.each(['Покупець основний', 'база', ' БАЗА ', ''])('партнера «%s» не можна привʼязати як клієнта', async (name) => {
+      const { rows, partners, service } = setup();
+      partners.push({ ...partner, name });
+      await service.handleUpdate('t1', start(100));
+      await expect(
+        service.link('t1', rows[0]!.id, { dataSourceId: 'ds', partnerExternalId: 7 }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 });

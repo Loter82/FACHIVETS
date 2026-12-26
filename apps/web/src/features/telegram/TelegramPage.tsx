@@ -41,11 +41,11 @@ function SubscriberRow({
   const search = useQuery({
     queryKey: ['telegram-partner-search', dq],
     queryFn: () => telegramApi.searchPartners(dq),
-    enabled: !s.partner && s.phone !== null && dq.length >= 2,
+    enabled: !s.partner && dq.length >= 2,
   });
 
   const isClient = s.partner !== null;
-  const needsLink = !isClient && s.phone !== null;
+  const needsLink = !isClient;
   const found = search.data ?? [];
 
   return (
@@ -66,10 +66,13 @@ function SubscriberRow({
             </button>
           </div>
         )}
-        {!isClient && !needsLink && <span className="badge badge-ghost badge-sm">Персонал</span>}
         {needsLink && (
           <div className="space-y-2">
-            <span className="badge badge-warning badge-sm">Чекає прив’язки</span>
+            {s.approved ? (
+              <span className="badge badge-ghost badge-sm">Персонал</span>
+            ) : (
+              <span className="badge badge-warning badge-sm">Не прив’язано</span>
+            )}
             {s.candidates.length > 0 ? (
               <div className="space-y-1">
                 <div className="text-xs text-base-content/50">Збіг за телефоном:</div>
@@ -85,7 +88,7 @@ function SubscriberRow({
                 ))}
               </div>
             ) : (
-              <div className="text-xs text-base-content/50">За цим номером у Unipro нікого не знайдено.</div>
+              <div className="text-xs text-base-content/50">{s.phone ? 'За цим номером у Unipro нікого не знайдено.' : 'Номер не надано: знайдіть клієнта пошуком.'}</div>
             )}
             <input
               className="input input-bordered input-xs w-full"

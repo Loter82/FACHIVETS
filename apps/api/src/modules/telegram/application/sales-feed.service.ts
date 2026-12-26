@@ -10,6 +10,12 @@ const MAX_SALES_PER_CYCLE = 20;
 /** Скільки нових чеків надсилаємо одному клієнту за цикл. */
 const MAX_CUSTOMER_SALES_PER_CYCLE = 10;
 
+/**
+ * Історія (останній чек) стартує не раніше ніж через 2 хвилини після схвалення: чек, пробитий
+ * біля каси, має встигнути синхронізуватись і «відлежатись» (1 хв), інакше він випаде з історії.
+ */
+const HISTORY_SETTLE_MS = 120_000;
+
 type CustomerSub = Awaited<ReturnType<SubscribersService['customerSubscribers']>>[number];
 
 @Injectable()
@@ -121,6 +127,8 @@ export class SalesFeedService {
   }
 
   private async notifyCustomer(tenantId: string, dataSourceId: string, c: CustomerSub): Promise<void> {
+    // До історії нові чеки не шлемо: інакше порядок «історія → нові» зламається.
+    if (!c.historySent && Date.now() - c.since.getTime() < HISTORY_SETTLE_MS) return;
     if (!c.historySent) {
       // Історія: останній чек будь-якого віку (клієнт міг зареєструватись уже після покупки).
       const last = await findLatestCustomerSale(this.prisma, tenantId, dataSourceId, c.partnerExternalId, c.chatId);

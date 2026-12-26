@@ -29,6 +29,16 @@ describe('PartnerMatchService.byPhone', () => {
     expect(calls[0]!.sql).toContain("regexp_replace(t, '\\D', '', 'g')");
   });
 
+  it('виключає роздрібного «Покупця основного» і «базу»', async () => {
+    const { calls, service } = setup();
+    await service.byPhone('t1', '0671234567');
+    await service.search('t1', 'Іван');
+    for (const c of calls) {
+      expect(c.sql).toContain("'покупець основний'");
+      expect(c.sql).toContain("'база'");
+    }
+  });
+
   it('без придатного ключа не звертається до БД', async () => {
     const { calls, service } = setup();
     expect(await service.byPhone('t1', '123')).toEqual([]);

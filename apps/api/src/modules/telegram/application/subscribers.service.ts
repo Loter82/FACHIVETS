@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '@/prisma/prisma.module';
 import { TelegramApiService, type TelegramUpdate } from '../infrastructure/telegram-api.service';
 import type { PartnerCandidate } from './partner-match.service';
-import { PartnerMatchService } from './partner-match.service';
+import { isAnonymousPartner, PartnerMatchService } from './partner-match.service';
 import { normalizePhone } from './phone';
 
 const SHARE_KEYBOARD = {
@@ -75,7 +75,7 @@ export class SubscribersService {
     });
     await this.api.sendMessage(
       chatId,
-      'Дякую! Заявку надіслано, очікуйте схвалення власника. Щоб отримувати чеки своїх покупок, поділіться номером телефону кнопкою нижче.',
+      'Вітаємо! 👋 Це бот магазину: тут ви отримуватимете електронні чеки своїх покупок. Щоб підключитися, поділіться номером телефону кнопкою нижче. Заявку надіслано, очікуйте схвалення власника.',
       { replyMarkup: SHARE_KEYBOARD },
     );
   }
@@ -113,7 +113,7 @@ export class SubscribersService {
         },
       });
     }
-    await this.api.sendMessage(chatId, 'Дякуємо! Номер отримано, очікуйте підтвердження від магазину.', {
+    await this.api.sendMessage(chatId, 'Дякуємо! Номер отримано. Магазин перевірить його за вашою карткою клієнта, очікуйте: ми повідомимо вас тут.', {
       replyMarkup: { remove_keyboard: true },
     });
   }
@@ -172,18 +172,33 @@ export class SubscribersService {
       await this.prisma.telegramSubscriber.updateMany({ where: { tenantId, id }, data: { approved: false } });
       return;
     }
+    const wasApproved = sub.approved;
     const isClient = sub.partnerExternalId != null;
-    if (!isClient && sub.phone && !opts?.asStaff) {
+    // Непривʼязаного підписника (з телефоном чи без) схвалюємо лише явно як персонал:
+    // інакше випадковий клік віддав би стрічку ВСІХ продажів стороннім людям.
+    if (!isClient && !opts?.asStaff) {
       throw new BadRequestException(
-        'Спершу прив’яжіть підписника до клієнта або схваліть його як персонал.',
+        'Спершу привʼяжіть підписника до клієнта або схваліть його явно як персонал.',
       );
     }
-    const data: { approved: boolean; clientSinceAt?: Date; historySentAt?: null } = { approved: true };
-    if (isClient && !sub.approved) {
-      data.clientSinceAt = new Date();
-      data.historySentAt = null;
-    }
+    // Історія (останній чек) скидається лише при зміні привʼязки (link); повторне схвалення
+    // після /stop її не чіпає, щоб не надсилати старі чеки. Нові покупки рахуються від зараз.
+    const data: { approved: boolean; clientSinceAt?: Date } = { approved: true };
+    if (isClient && !wasApproved) data.clientSinceAt = new Date();
     await this.prisma.telegramSubscriber.updateMany({ where: { tenantId, id }, data });
+    if (!wasApproved) await this.notifyApproved(sub.chatId, isClient);
+  }
+
+  /** Повідомляє людину про схвалення; збій відправки не ламає саме схвалення. */
+  private async notifyApproved(chatId: bigint, isClient: boolean): Promise<void> {
+    const text = isClient
+      ? 'Ваш номер підтверджено ✅ Тепер чеки ваших покупок надходитимуть сюди: спершу надішлемо останній чек, далі кожну нову покупку. Відмовитись можна командою /stop.'
+      : 'Вас підключено до стрічки продажів ✅ Нові продажі надходитимуть сюди. Відмовитись можна командою /stop.';
+    try {
+      await this.api.sendMessage(chatId, text);
+    } catch {
+      /* повідомлення другорядне: схвалення вже збережено */
+    }
   }
 
   /** Прив'язка до партнера (null — зняття). Будь-яка зміна прив'язки знімає схвалення. */
@@ -196,6 +211,9 @@ export class SubscribersService {
     if (target) {
       const partner = await this.match.get(tenantId, target.dataSourceId, target.partnerExternalId);
       if (!partner) throw new NotFoundException('Партнера не знайдено');
+      if (isAnonymousPartner(partner.name)) {
+        throw new BadRequestException('Цей партнер анонімний (роздріб або «база»): чеки йому не надсилаються.');
+      }
     }
     await this.prisma.telegramSubscriber.updateMany({
       where: { tenantId, id },

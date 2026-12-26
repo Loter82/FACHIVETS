@@ -173,7 +173,7 @@ describe('SalesFeedService.notifyNewSales', () => {
     expect(findNewSalesMock.mock.calls[0]![4]).toBe(20);
   });
   describe('чеки клієнтам', () => {
-    const since = new Date('2026-12-26T10:00:00Z');
+    const since = new Date(Date.now() - 3_600_000);
     const cust = (over: Partial<Cust> = {}): Cust => ({
       id: 'c1',
       chatId: 5n,
@@ -268,6 +268,19 @@ describe('SalesFeedService.notifyNewSales', () => {
       await service.notifyNewSales('t', 'ds');
       expect(sent).toHaveLength(0);
       expect(historyMarked).toEqual(['c1']);
+    });
+
+    it('історія чекає, поки чек, пробитий біля каси, встигне синхронізуватись і «відлежатись»', async () => {
+      const { service, sent, historyMarked } = setup({
+        customers: [cust({ historySent: false, since: new Date(Date.now() - 30_000) })],
+      });
+      findLatestMock.mockResolvedValue(sale(15));
+      findCustomerSalesMock.mockResolvedValue([sale(16)]);
+      await service.notifyNewSales('t', 'ds');
+      expect(findLatestMock).not.toHaveBeenCalled();
+      expect(findCustomerSalesMock).not.toHaveBeenCalled();
+      expect(sent).toHaveLength(0);
+      expect(historyMarked).toHaveLength(0);
     });
 
     it('якщо історія вже надіслана, останній чек повторно не шукається', async () => {
