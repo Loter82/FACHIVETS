@@ -183,6 +183,12 @@ describe('CampaignSenderService.start', () => {
     await expect(service.start('t2', 'x1')).resolves.toEqual({ total: 1 });
   });
 
+  it('без токена бота старт відхиляється, пост лишається чернеткою', async () => {
+    const { campaigns, service } = setup({ campaigns: [camp()], clients: [1n], enabled: false });
+    await expect(service.start('t1', 'c1')).rejects.toThrow(BadRequestException);
+    expect(campaigns[0]!.status).toBe('DRAFT');
+  });
+
   it('немає клієнтів → BadRequest, пост лишається чернеткою', async () => {
     const { campaigns, deliveries, service } = setup({ campaigns: [camp()], clients: [], staff: [9n] });
     await expect(service.start('t1', 'c1')).rejects.toThrow(BadRequestException);
@@ -235,6 +241,18 @@ describe('CampaignSenderService.tick', () => {
     expect(deliveries.every((d) => d.status === 'SENT' && d.sentAt)).toBe(true);
     expect(campaigns[0]).toMatchObject({ status: 'SENT', delivered: 3, failed: 0, blocked: 0 });
     expect(campaigns[0]!.sentAt).toBeInstanceOf(Date);
+  });
+
+  it('лічильники оновлюються після кожного батчу, а не лише наприкінці', async () => {
+    const chats = Array.from({ length: 25 }, (_, i) => BigInt(i + 1));
+    const { campaigns, service } = setup({ campaigns: [sending({ total: 25 })], deliveries: pending(...chats), clients: chats });
+    const seen: number[] = [];
+    (service as unknown as { sleep: jest.Mock }).sleep.mockImplementation(async () => {
+      seen.push(campaigns[0]!.delivered);
+    });
+    await service.tick();
+    expect(seen[0]).toBe(20);
+    expect(campaigns[0]).toMatchObject({ status: 'SENT', delivered: 25 });
   });
 
   it('blocked → BLOCKED і зняття схвалення, інші отримують', async () => {

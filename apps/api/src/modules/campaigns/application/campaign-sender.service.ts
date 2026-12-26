@@ -91,6 +91,7 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
 
   /** Фіксує одержувачів (лише клієнти) і ставить розсилку в чергу. Атомарно: два одночасні старти не дублюють доставки. */
   async start(tenantId: string, id: string): Promise<{ total: number }> {
+    if (!this.api.enabled) throw new BadRequestException('Бот не підключено: додайте TELEGRAM_BOT_TOKEN');
     return this.prisma.$transaction(async (tx) => {
       const c = (await tx.campaign.findFirst({ where: { id, tenantId } })) as CampaignRow | null;
       if (!c) throw new NotFoundException('Розсилку не знайдено');
@@ -233,6 +234,7 @@ export class CampaignSenderService implements OnModuleInit, OnModuleDestroy {
           }
         }
       }
+      await this.finalize(c); // лічильники й завершення видно в CRM одразу, а не після всієї розсилки
       if (!stop) await this.sleep(CampaignSenderService.BATCH_PAUSE_MS);
     }
     await this.finalize(c);
