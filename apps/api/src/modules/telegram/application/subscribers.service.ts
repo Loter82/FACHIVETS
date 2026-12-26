@@ -233,6 +233,12 @@ export class SubscribersService {
     return rows.filter((r) => r.partnerExternalId == null).map((r) => r.chatId);
   }
 
+  /** Схвалені клієнти (з прив’язкою до контрагента): отримувачі розсилок кампаній. */
+  async customerChatIds(tenantId: string): Promise<bigint[]> {
+    const rows = await this.prisma.telegramSubscriber.findMany({ where: { tenantId, approved: true } });
+    return rows.filter((r) => r.partnerExternalId != null).map((r) => r.chatId);
+  }
+
   /** Схвалені клієнти цього джерела: отримують лише чеки своїх покупок. */
   async customerSubscribers(
     tenantId: string,

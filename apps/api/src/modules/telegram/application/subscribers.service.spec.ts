@@ -410,4 +410,14 @@ describe('SubscribersService', () => {
       ).rejects.toThrow(BadRequestException);
     });
   });
+  it('customerChatIds: лише схвалені клієнти (з прив’язкою) свого tenant', async () => {
+    const { rows, service } = setup();
+    for (const c of [100, 200, 300]) await service.handleUpdate('t1', start(c));
+    await service.handleUpdate('t2', start(400));
+    Object.assign(rows[0]!, { approved: true, partnerExternalId: 7 });
+    Object.assign(rows[1]!, { approved: true, partnerExternalId: null });
+    Object.assign(rows[2]!, { approved: false, partnerExternalId: 9 });
+    Object.assign(rows[3]!, { approved: true, partnerExternalId: 5 });
+    expect(await service.customerChatIds('t1')).toEqual([100n]);
+  });
 });
