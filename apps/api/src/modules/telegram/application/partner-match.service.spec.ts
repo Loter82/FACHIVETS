@@ -26,7 +26,7 @@ describe('PartnerMatchService.byPhone', () => {
   it('нецифрові символи в телефонах партнерів прибираються (регулярка \D дійшла до SQL)', async () => {
     const { calls, service } = setup();
     await service.byPhone('t1', '0671234567');
-    expect(calls[0]!.sql).toContain("regexp_replace(t, '\D', '', 'g')");
+    expect(calls[0]!.sql).toContain("regexp_replace(t, '\\D', '', 'g')");
   });
 
   it('без придатного ключа не звертається до БД', async () => {
