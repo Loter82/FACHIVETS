@@ -7,6 +7,7 @@ import { CredentialsCipherService } from './application/credentials-cipher.servi
 import { DataSourcesService } from './application/data-sources.service';
 import { SyncSchedulerService } from './application/sync-scheduler.service';
 import { UniproSyncService } from './application/unipro-sync.service';
+import { SettlementBalancesService } from './application/settlement-balances.service';
 import { MssqlAdapterService } from './infrastructure/mssql-adapter.service';
 import { SyncProcessor } from './infrastructure/sync.processor';
 import { SyncQueueModule } from './infrastructure/sync-queue.module';
@@ -21,6 +22,7 @@ import { SyncController } from './presentation/sync.controller';
     MssqlAdapterService,
     DataSourcesService,
     UniproSyncService,
+    SettlementBalancesService,
     SyncSchedulerService,
     SyncProcessor,
     AutoSyncCronService,

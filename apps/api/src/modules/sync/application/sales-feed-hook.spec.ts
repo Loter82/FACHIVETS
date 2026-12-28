@@ -1,6 +1,7 @@
 import type { PrismaService } from '@/prisma/prisma.module';
 import type { SalesFactsService } from '../../shared/sales-facts.service';
 import type { SalesFeedService } from '../../telegram/application/sales-feed.service';
+import type { SettlementBalancesService } from './settlement-balances.service';
 import type { MssqlAdapterService } from '../infrastructure/mssql-adapter.service';
 import type { CredentialsCipherService } from './credentials-cipher.service';
 import { type JobResult, UniproSyncService } from './unipro-sync.service';
@@ -15,6 +16,7 @@ function setup(feed: Partial<SalesFeedService>, byEntity: Record<string, JobResu
     {} as MssqlAdapterService,
     {} as SalesFactsService,
     feed as SalesFeedService,
+    {} as SettlementBalancesService,
   );
   jest
     .spyOn(service, 'runEntitySync')

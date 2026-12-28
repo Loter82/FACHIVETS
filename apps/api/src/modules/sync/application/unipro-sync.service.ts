@@ -37,11 +37,14 @@ import {
   mapGoodsGroup,
   mapPartner,
   mapPartnerGroup,
+  mapSettlement,
   mapStore,
   mapStoreStock,
   mapUser,
   type MapperCtx,
+  type MirrorSettlementInput,
 } from './unipro-mapper';
+import { SettlementBalancesService } from './settlement-balances.service';
 
 const DOC_BATCH_SIZE = 500;
 const REF_WRITE_BATCH_SIZE = 1000;
@@ -113,6 +116,7 @@ export class UniproSyncService implements OnModuleInit {
     private readonly mssql: MssqlAdapterService,
     private readonly salesFacts: SalesFactsService,
     private readonly salesFeed: SalesFeedService,
+    private readonly balances: SettlementBalancesService,
   ) {}
 
   onModuleInit(): void {
@@ -660,6 +664,18 @@ export class UniproSyncService implements OnModuleInit {
       const itemRows = await this.mssql.query<Record<string, unknown>>(creds, itemsSql);
       const itemInputs = itemRows.map((r) => mapDocumentItem(ctx, r));
 
+      // Журнал розрахунків цих документів: збій тут не повинен зупиняти синк самих документів.
+      let settlementInputs: MirrorSettlementInput[] | null = null;
+      try {
+        const settlementRows = await this.mssql.query<Record<string, unknown>>(
+          creds,
+          `SELECT * FROM dbo.uniAMSettlement WHERE fDocId IN (${idsList})`,
+        );
+        settlementInputs = settlementRows.map((r) => mapSettlement(ctx, r));
+      } catch (err) {
+        this.logger.warn(`syncDocuments: журнал розрахунків не прочитано: ${(err as Error).message}`);
+      }
+
       // Перерахуємо itemsCount на боці Postgres.
       const countByDoc = new Map<string, number>();
       for (const it of itemInputs) {
@@ -670,6 +686,7 @@ export class UniproSyncService implements OnModuleInit {
         d.itemsCount = countByDoc.get(d.externalId.toString()) ?? 0;
       }
 
+      let previousPartners: number[] = [];
       await this.prisma.$transaction(async (tx) => {
         // UPSERT документів через delete+create — простіше для MVP.
         await tx.mirrorDocument.deleteMany({
@@ -691,7 +708,31 @@ export class UniproSyncService implements OnModuleInit {
         if (itemInputs.length) {
           await tx.mirrorDocumentItem.createMany({ data: itemInputs });
         }
+        if (settlementInputs) {
+          // Рядки журналу цих документів замінюємо цілком: так враховуються перепроведення і скасування.
+          const old = await tx.mirrorSettlement.findMany({
+            where: { tenantId: ctx.tenantId, dataSourceId: ctx.dataSourceId, docId: { in: docIds } },
+            select: { partnerId: true },
+          });
+          previousPartners = old.map((o) => o.partnerId);
+          await tx.mirrorSettlement.deleteMany({
+            where: { tenantId: ctx.tenantId, dataSourceId: ctx.dataSourceId, docId: { in: docIds } },
+          });
+          if (settlementInputs.length) {
+            await tx.mirrorSettlement.createMany({ data: settlementInputs });
+          }
+        }
       }, TX_OPTS);
+
+      if (settlementInputs) {
+        try {
+          const affected = new Set<number>(previousPartners);
+          for (const r of settlementInputs) affected.add(r.partnerId);
+          await this.balances.recompute(ctx.tenantId, ctx.dataSourceId, [...affected]);
+        } catch (err) {
+          this.logger.warn(`syncDocuments: баланси клієнтів не перераховано: ${(err as Error).message}`);
+        }
+      }
 
       totalRead += docRows.length;
       totalWritten += docInputs.length;
