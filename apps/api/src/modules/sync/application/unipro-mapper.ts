@@ -573,3 +573,41 @@ export function mapStoreStock(ctx: MapperCtx, row: Row): MirrorStoreStockInput {
     payload: toPayload(row),
   };
 }
+
+// ---------------------------------------------------------------------------
+// uniAMSettlement: журнал взаєморозрахунків (сальдо = SUM(sign * sum), мінус = клієнт винен)
+// ---------------------------------------------------------------------------
+
+export interface MirrorSettlementInput {
+  tenantId: string;
+  dataSourceId: string;
+  externalId: bigint;
+  contractId: number | null;
+  transactId: bigint;
+  partnerId: number;
+  docId: bigint;
+  sign: number;
+  sum: number;
+  dateTime: Date;
+  operType: number;
+  storeId: number | null;
+  entId: number | null;
+}
+
+export function mapSettlement(ctx: MapperCtx, row: Row): MirrorSettlementInput {
+  return {
+    tenantId: ctx.tenantId,
+    dataSourceId: ctx.dataSourceId,
+    externalId: toBig(row.fId),
+    contractId: toInt(row.fContractId),
+    transactId: toBig(row.fTransactId),
+    partnerId: toInt(row.fPartId) ?? 0,
+    docId: toBig(row.fDocId),
+    sign: toInt(row.fSign) ?? 0,
+    sum: toFloat(row.fSum) ?? 0,
+    dateTime: toDate(row.fDateTime) ?? new Date(0),
+    operType: toInt(row.fOperType) ?? 0,
+    storeId: toInt(row.fStoreId),
+    entId: toInt(row.fEntId),
+  };
+}

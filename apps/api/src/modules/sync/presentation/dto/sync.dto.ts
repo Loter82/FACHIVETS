@@ -11,6 +11,7 @@ export enum SyncEntityDto {
   GOODS = 'GOODS',
   DOCUMENTS = 'DOCUMENTS',
   STORE_STOCK = 'STORE_STOCK',
+  SETTLEMENTS = 'SETTLEMENTS',
 }
 
 export class RunEntitySyncDto {

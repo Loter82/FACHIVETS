@@ -136,6 +136,7 @@ enum SyncEntity {
   DOCUMENT_ITEMS
   PAYMENTS
   STORE_STOCK
+  SETTLEMENTS
 }
 
 /// Конфігурація під'єднання до зовнішньої БД (Unipro MSSQL або JSON-агент).
@@ -643,6 +644,48 @@ model MirrorStoreStock {
   @@index([tenantId, dataSourceId, goodId])
   @@index([tenantId, dataSourceId, storeId, goodId])
   @@map("mirror_store_stock")
+}
+
+/// Журнал взаєморозрахунків Unipro (uniAMSettlement). Сальдо клієнта = SUM(sign * sum), мінус = винен.
+model MirrorSettlement {
+  tenantId     String
+  dataSourceId String
+  externalId   BigInt
+  contractId   Int?
+  transactId   BigInt
+  partnerId    Int
+  docId        BigInt
+  sign         Int
+  sum          Float
+  dateTime     DateTime
+  operType     Int
+  storeId      Int?
+  entId        Int?
+  syncedAt     DateTime @default(now())
+
+  @@id([tenantId, dataSourceId, externalId])
+  @@index([tenantId, dataSourceId, docId])
+  @@index([tenantId, dataSourceId, partnerId, dateTime])
+  @@map("mirror_settlements")
+}
+
+/// Зведений баланс клієнта; перераховується синком лише для зачеплених клієнтів.
+model CustomerBalance {
+  tenantId       String
+  dataSourceId   String
+  partnerId      Int
+  /// Знак як в Unipro: мінус = клієнт винен.
+  balance        Float
+  lastPaymentAt  DateTime?
+  lastPaymentSum Float?
+  lastPurchaseAt DateTime?
+  purchasesCount Int       @default(0)
+  paymentsCount  Int       @default(0)
+  updatedAt      DateTime  @updatedAt
+
+  @@id([tenantId, dataSourceId, partnerId])
+  @@index([tenantId, dataSourceId, balance])
+  @@map("customer_balances")
 }
 
 /// Підписники Telegram-бота стрічки продажів; отримують повідомлення лише після схвалення в CRM.
