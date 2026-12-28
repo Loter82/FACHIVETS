@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Search, X, ChevronLeft, ChevronRight, SlidersHorizontal, CalendarRange } from 'lucide-react';
 import type { CustomerSort } from '@unipro-crm/shared-types';
 import { customersApi } from './api';
+import { DebtsTab } from './DebtsTab';
 import { fmt } from '@/shared/lib/format';
 import { profitColor, signedProfit } from '@/shared/lib/profit';
 
@@ -31,7 +32,7 @@ function toIsoDate(d: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-export function CustomersListPage() {
+function AllCustomers() {
   const [search, setSearch] = useState('');
   const [searchDraft, setSearchDraft] = useState('');
   const [sort, setSort] = useState<CustomerSort>('revenue');
@@ -377,5 +378,25 @@ export function CustomersListPage() {
           )}
         </div>
       </div>
+  );
+}
+
+export function CustomersListPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'debts' ? 'debts' : 'all';
+  const setTab = (t: 'all' | 'debts') => setParams(t === 'debts' ? { tab: 'debts' } : {});
+
+  return (
+    <div className="space-y-4">
+      <div role="tablist" className="tabs tabs-boxed w-fit">
+        <button role="tab" className={`tab ${tab === 'all' ? 'tab-active' : ''}`} onClick={() => setTab('all')}>
+          Усі клієнти
+        </button>
+        <button role="tab" className={`tab ${tab === 'debts' ? 'tab-active' : ''}`} onClick={() => setTab('debts')}>
+          Борги
+        </button>
+      </div>
+      {tab === 'debts' ? <DebtsTab /> : <AllCustomers />}
+    </div>
   );
 }
