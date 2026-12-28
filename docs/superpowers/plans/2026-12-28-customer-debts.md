@@ -63,15 +63,16 @@
 ### Task 2: Чиста логіка боргів (рівні, підписи, позначення)
 
 **Files:**
+- Modify: `packages/shared-types/src/customer.ts` (спільні типи `DebtLevel` і `LedgerKind`)
 - Create: `apps/api/src/modules/customers/application/debt-logic.ts`
 - Test: `apps/api/src/modules/customers/application/debt-logic.spec.ts`
 
 **Interfaces:**
 - Produces:
-  - `export type DebtLevel = 'never' | 'ok' | 'warn' | 'high' | 'critical'`
+  - у `shared-types`: `export type DebtLevel = 'never' | 'ok' | 'warn' | 'high' | 'critical'` і `export type LedgerKind = 'purchase' | 'payment' | 'return' | 'supplier' | 'other'`; `debt-logic.ts` імпортує їх звідти, не оголошує вдруге
   - `export function debtLevel(lastPaymentAt: Date | null, now: Date): { days: number | null; level: DebtLevel }` (`days = Math.floor((now - lastPaymentAt)/86_400_000)`, не менше 0)
   - `export const DEBT_MIN = 1` і `export function isDebtor(balance: number): boolean` (`balance <= -DEBT_MIN`)
-  - `export type LedgerKind = 'purchase' | 'payment' | 'return' | 'supplier' | 'other'`; `export function ledgerKind(operType: number): { kind: LedgerKind; label: string }` (2 Продаж→purchase «Продаж»; 4→payment «Надходження коштів»; 11→return «Повернення покупцеві»; 1→supplier «Прихід»; інше→other «Операція <n>»).
+  - `export function ledgerKind(operType: number): { kind: LedgerKind; label: string }` (2 Продаж→purchase «Продаж»; 4→payment «Надходження коштів»; 11→return «Повернення покупцеві»; 1→supplier «Прихід»; інше→other «Операція <n>»).
 
 - [ ] **Step 1: Failing test.** Межі: `null`→`{days:null,level:'never'}`; 9 днів `ok`; 10 `warn`; 19 `warn`; 20 `high`; 29 `high`; 30 `critical`; майбутня дата дає `days 0`, `ok`. `isDebtor(-1)` true, `isDebtor(-0.99)` false, `isDebtor(500)` false. `ledgerKind(2)`, `(4)`, `(11)`, `(1)`, `(99)` повертають перелічені `kind` і `label`.
 - [ ] **Step 2: Run.** Expected: FAIL (модуля немає).
@@ -140,13 +141,11 @@
 
 **Interfaces:**
 - Consumes: `debtLevel`, `isDebtor`, `ledgerKind`, `DEBT_MIN` (Task 2); `customer_balances`, `mirror_settlements` (Task 1); `DataSourceResolverService`; `kyivWallClockNow`.
-- Produces (`shared-types`):
-  - `export type DebtLevel = 'never' | 'ok' | 'warn' | 'high' | 'critical'`
+- Produces (`shared-types`, `DebtLevel` і `LedgerKind` вже додані в Task 2):
   - `export type DebtSort = 'debt' | 'lastPayment' | 'name'`
   - `export interface DebtListQuery { sourceId?: string; search?: string; sort?: DebtSort; page?: number; pageSize?: number }`
   - `export interface DebtListItemDto { partnerId: number; name: string; phones: string[]; debt: number; lastPaymentAt: string | null; lastPaymentSum: number | null; daysSincePayment: number | null; level: DebtLevel; lastPurchaseAt: string | null }`
   - `export interface DebtListResponse { ready: boolean; items: DebtListItemDto[]; total: number; totalDebt: number }`
-  - `export type LedgerKind = 'purchase' | 'payment' | 'return' | 'supplier' | 'other'`
   - `export interface DebtLedgerRowDto { id: string; at: string; kind: LedgerKind; label: string; docNum: string | null; amount: number; balanceAfter: number }`
   - `export interface DebtDetailDto { ready: boolean; partnerId: number; name: string; phones: string[]; debt: number; totalPurchased: number; totalPaid: number; totalReturned: number; lastPaymentAt: string | null; daysSincePayment: number | null; level: DebtLevel; rows: DebtLedgerRowDto[]; total: number }`
   - `export interface DebtDetailQuery { sourceId?: string; page?: number; pageSize?: number }`
