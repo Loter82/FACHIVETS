@@ -146,3 +146,9 @@ export interface CustomerOrderDetailsDto {
   order: CustomerOrderDto;
   items: CustomerOrderItemDto[];
 }
+
+/** Давність останнього надходження від боржника. */
+export type DebtLevel = 'never' | 'ok' | 'warn' | 'high' | 'critical';
+
+/** Вид рядка журналу розрахунків клієнта. */
+export type LedgerKind = 'purchase' | 'payment' | 'return' | 'supplier' | 'other';
