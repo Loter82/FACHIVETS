@@ -152,3 +152,67 @@ export type DebtLevel = 'never' | 'ok' | 'warn' | 'high' | 'critical';
 
 /** Вид рядка журналу розрахунків клієнта. */
 export type LedgerKind = 'purchase' | 'payment' | 'return' | 'supplier' | 'other';
+
+export type DebtSort = 'debt' | 'lastPayment' | 'name';
+
+export interface DebtListQuery {
+  sourceId?: string;
+  search?: string;
+  sort?: DebtSort;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface DebtListItemDto {
+  partnerId: number;
+  name: string;
+  phones: string[];
+  /** Додатне число: скільки клієнт винен. */
+  debt: number;
+  lastPaymentAt: string | null;
+  lastPaymentSum: number | null;
+  daysSincePayment: number | null;
+  level: DebtLevel;
+  lastPurchaseAt: string | null;
+}
+
+export interface DebtListResponse {
+  /** false, поки журнал розрахунків ще завантажується: сум не показуємо. */
+  ready: boolean;
+  items: DebtListItemDto[];
+  total: number;
+  totalDebt: number;
+}
+
+export interface DebtLedgerRowDto {
+  id: string;
+  at: string;
+  kind: LedgerKind;
+  label: string;
+  docNum: string | null;
+  amount: number;
+  /** Сальдо після цього рядка в знаку Unipro: мінус = клієнт винен. */
+  balanceAfter: number;
+}
+
+export interface DebtDetailQuery {
+  sourceId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface DebtDetailDto {
+  ready: boolean;
+  partnerId: number;
+  name: string;
+  phones: string[];
+  debt: number;
+  totalPurchased: number;
+  totalPaid: number;
+  totalReturned: number;
+  lastPaymentAt: string | null;
+  daysSincePayment: number | null;
+  level: DebtLevel;
+  rows: DebtLedgerRowDto[];
+  total: number;
+}

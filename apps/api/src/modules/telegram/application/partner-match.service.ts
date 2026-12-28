@@ -27,7 +27,7 @@ export function isAnonymousPartner(name: string | null | undefined): boolean {
 }
 
 /** Той самий список для SQL-умов (константа, не користувацький ввід). */
-const ANONYMOUS_SQL = Prisma.raw(
+export const ANONYMOUS_SQL = Prisma.raw(
   `lower(btrim(COALESCE(p."displayName", p."name", ''))) NOT IN (${ANONYMOUS_NAMES.map((n) => `'${n}'`).join(', ')})`,
 );
 
