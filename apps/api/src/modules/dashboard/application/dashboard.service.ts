@@ -17,6 +17,7 @@ import { PrismaService } from '@/prisma/prisma.module';
 import { DataSourceResolverService } from '../../shared/data-source-resolver.service';
 import { saleDocFastPredicateSql } from '../../shared/unipro/doc-sql';
 import { netProfit } from '../../shared/profit';
+import { kyivWallClockNow } from './kyiv-time';
 
 interface PeriodRange {
   from: Date;
@@ -724,7 +725,8 @@ export class DashboardService {
     period: DashboardPeriod,
     override?: { from?: string; to?: string },
   ): PeriodRange {
-    const now = new Date();
+    // dateTime у БД — київський час як UTC, тож і «зараз» беремо київське.
+    const now = kyivWallClockNow();
     const startOfDay = (d: Date) =>
       new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
