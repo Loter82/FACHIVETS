@@ -21,7 +21,8 @@ import {
   BadRequestException,
   OnModuleInit,
 } from '@nestjs/common';
-import type { Prisma, SyncEntity, SyncJobStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import type { SyncEntity, SyncJobStatus } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.module';
 import type { MssqlCredentials } from '@unipro-crm/shared-types';
 import { CredentialsCipherService } from './credentials-cipher.service';
@@ -52,6 +53,12 @@ const TX_TIMEOUT_MS = 120_000; // bulk-завантаження довідник
 const TX_OPTS = { timeout: TX_TIMEOUT_MS, maxWait: 30_000 } as const;
 /** Довше за це «виконується» без живого виконавця — завдання покинуте. */
 const STALE_JOB_MS = 10 * 60_000;
+/** Журнал розрахунків читається порціями; один прогін не довший за ці межі. */
+const SETTLEMENT_CHUNK = 2000;
+const SETTLEMENT_MAX_CHUNKS = 5;
+const SETTLEMENT_BUDGET_MS = 60_000;
+/** Як часто звіряти кількість і суму журналу з SQL Server клієнта. */
+const SETTLEMENT_RECONCILE_MS = 3_600_000;
 const JOB_RETENTION_MS = 30 * 86_400_000;
 const EMPTY_JOB_RETENTION_MS = 2 * 86_400_000;
 
@@ -109,6 +116,8 @@ export class UniproSyncService implements OnModuleInit {
   private readonly logger = new Logger(UniproSyncService.name);
   /** Завдання, які просто зараз виконує цей процес. */
   private readonly activeJobs = new Set<string>();
+  /** Коли востаннє звіряли журнал розрахунків: за ключем tenant:dataSource. */
+  private readonly lastReconcileAt = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -299,6 +308,7 @@ export class UniproSyncService implements OnModuleInit {
       'GOODS_GROUPS',
       'GOODS',
       'DOCUMENTS',
+      'SETTLEMENTS',
       'STORE_STOCK',
     ];
     const results: JobResult[] = [];
@@ -440,6 +450,8 @@ export class UniproSyncService implements OnModuleInit {
         return this.syncDocuments(ctx, creds);
       case 'STORE_STOCK':
         return this.syncStoreStock(ctx, creds);
+      case 'SETTLEMENTS':
+        return this.syncSettlements(ctx, creds);
       case 'DOCUMENT_ITEMS':
       case 'PAYMENTS':
         throw new BadRequestException(
@@ -719,7 +731,7 @@ export class UniproSyncService implements OnModuleInit {
             where: { tenantId: ctx.tenantId, dataSourceId: ctx.dataSourceId, docId: { in: docIds } },
           });
           if (settlementInputs.length) {
-            await tx.mirrorSettlement.createMany({ data: settlementInputs });
+            await tx.mirrorSettlement.createMany({ data: settlementInputs, skipDuplicates: true });
           }
         }
       }, TX_OPTS);
@@ -754,6 +766,127 @@ export class UniproSyncService implements OnModuleInit {
       watermarkHex: maxWatermark,
       strategy: 'ROWVERSION' as SyncStrategy,
     };
+  }
+
+  // --- ЖУРНАЛ РОЗРАХУНКІВ (прохід по fId + щогодинна звірка) ----------------
+
+  /**
+   * Стан проходу в SyncCursor(SETTLEMENTS): watermarkInt = останній оброблений fId,
+   * watermarkHex = ISO-час початку проходу, поки він триває, і null, коли завершений.
+   * Нові й змінені рядки далі приходять разом із документами (syncDocuments).
+   */
+  private async syncSettlements(ctx: MapperCtx, creds: MssqlCredentials) {
+    const key = `${ctx.tenantId}:${ctx.dataSourceId}`;
+    const cursor = await this.prisma.syncCursor.findUnique({
+      where: {
+        tenantId_dataSourceId_entity: {
+          tenantId: ctx.tenantId,
+          dataSourceId: ctx.dataSourceId,
+          entity: 'SETTLEMENTS',
+        },
+      },
+    });
+    let pos: bigint;
+    let scanStart: string;
+    if (!cursor) {
+      pos = 0n;
+      scanStart = new Date().toISOString();
+    } else if (cursor.watermarkHex) {
+      pos = cursor.watermarkInt ?? 0n;
+      scanStart = cursor.watermarkHex;
+    } else {
+      const last = this.lastReconcileAt.get(key) ?? 0;
+      if (Date.now() - last < SETTLEMENT_RECONCILE_MS) {
+        return { read: 0, written: 0, strategy: 'FULL' as SyncStrategy };
+      }
+      this.lastReconcileAt.set(key, Date.now());
+      if (await this.settlementsMatch(ctx, creds)) {
+        return { read: 0, written: 0, strategy: 'FULL' as SyncStrategy };
+      }
+      this.logger.warn('SETTLEMENTS: журнал розрахунків розійшовся з Unipro, починаю новий прохід');
+      pos = 0n;
+      scanStart = new Date().toISOString();
+    }
+
+    const startedAt = Date.now();
+    let read = 0;
+    let finished = false;
+    for (let chunks = 0; chunks < SETTLEMENT_MAX_CHUNKS && Date.now() - startedAt < SETTLEMENT_BUDGET_MS; chunks++) {
+      const rows = await this.mssql.query<Record<string, unknown>>(
+        creds,
+        `SELECT TOP ${SETTLEMENT_CHUNK} * FROM dbo.uniAMSettlement WHERE fId > ${pos.toString()} ORDER BY fId ASC`,
+      );
+      if (rows.length === 0) {
+        finished = true;
+        break;
+      }
+      const inputs = rows.map((r) => mapSettlement(ctx, r));
+      const ids = inputs.map((i) => i.externalId);
+      await this.prisma.$transaction(async (tx) => {
+        await tx.mirrorSettlement.deleteMany({
+          where: { tenantId: ctx.tenantId, dataSourceId: ctx.dataSourceId, externalId: { in: ids } },
+        });
+        await tx.mirrorSettlement.createMany({ data: inputs, skipDuplicates: true });
+      }, TX_OPTS);
+      pos = ids[ids.length - 1]!;
+      read += rows.length;
+      await this.saveScanState(ctx, pos, scanStart);
+    }
+
+    if (finished) {
+      // Рядки, яких прохід не торкнувся, у Unipro вже немає.
+      await this.prisma.mirrorSettlement.deleteMany({
+        where: {
+          tenantId: ctx.tenantId,
+          dataSourceId: ctx.dataSourceId,
+          syncedAt: { lt: new Date(scanStart) },
+        },
+      });
+      await this.balances.recomputeAll(ctx.tenantId, ctx.dataSourceId);
+      await this.saveScanState(ctx, pos, null);
+      this.lastReconcileAt.set(key, Date.now());
+    } else {
+      await this.saveScanState(ctx, pos, scanStart);
+    }
+    return { read, written: read, strategy: 'FULL' as SyncStrategy };
+  }
+
+  private async saveScanState(ctx: MapperCtx, pos: bigint, scanStart: string | null): Promise<void> {
+    await this.prisma.syncCursor.upsert({
+      where: {
+        tenantId_dataSourceId_entity: {
+          tenantId: ctx.tenantId,
+          dataSourceId: ctx.dataSourceId,
+          entity: 'SETTLEMENTS',
+        },
+      },
+      create: {
+        tenantId: ctx.tenantId,
+        dataSourceId: ctx.dataSourceId,
+        entity: 'SETTLEMENTS',
+        watermarkInt: pos,
+        watermarkHex: scanStart,
+        strategy: 'FULL',
+      },
+      update: { watermarkInt: pos, watermarkHex: scanStart, strategy: 'FULL' },
+    });
+  }
+
+  /** Дешева звірка: лише кількість рядків і сума по обидва боки. */
+  private async settlementsMatch(ctx: MapperCtx, creds: MssqlCredentials): Promise<boolean> {
+    const [remote] = await this.mssql.query<{ c: number | string; s: number | null }>(
+      creds,
+      'SELECT COUNT_BIG(*) AS c, SUM(fSign * fSum) AS s FROM dbo.uniAMSettlement',
+    );
+    const [mine] = await this.prisma.$queryRaw<Array<{ c: bigint; s: number | null }>>(Prisma.sql`
+      SELECT COUNT(*) AS c, COALESCE(SUM("sign" * "sum"), 0) AS s
+      FROM mirror_settlements
+      WHERE "tenantId" = ${ctx.tenantId} AND "dataSourceId" = ${ctx.dataSourceId}
+    `);
+    if (!remote || !mine) return false;
+    return (
+      Number(remote.c) === Number(mine.c) && Math.abs(Number(remote.s ?? 0) - Number(mine.s ?? 0)) <= 0.01
+    );
   }
 
   // -------------------------------------------------------------------------
