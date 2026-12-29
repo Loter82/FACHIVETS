@@ -39,6 +39,12 @@ export class CustomersController {
   }
 
   @Roles('OWNER', 'ADMIN', 'MANAGER', 'VIEWER')
+  @Get('debts/summary')
+  debtSummary(@CurrentUser() user: JwtPayload, @Query('sourceId') sourceId?: string) {
+    return this.debtsService.summary(user.tenantId, sourceId);
+  }
+
+  @Roles('OWNER', 'ADMIN', 'MANAGER', 'VIEWER')
   @Get('debts/:partnerId')
   debtDetail(
     @CurrentUser() user: JwtPayload,

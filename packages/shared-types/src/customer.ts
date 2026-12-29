@@ -153,12 +153,16 @@ export type DebtLevel = 'never' | 'ok' | 'warn' | 'high' | 'critical';
 /** Вид рядка журналу розрахунків клієнта. */
 export type LedgerKind = 'purchase' | 'payment' | 'return' | 'supplier' | 'other';
 
-export type DebtSort = 'debt' | 'lastPayment' | 'name';
+export type DebtSort = 'debt' | 'lastPayment' | 'lastPurchase' | 'name';
+
+export type DebtFilter = 'all' | 'd10' | 'd20' | 'd30' | 'never';
 
 export interface DebtListQuery {
   sourceId?: string;
   search?: string;
   sort?: DebtSort;
+  order?: 'asc' | 'desc';
+  filter?: DebtFilter;
   page?: number;
   pageSize?: number;
 }
@@ -182,6 +186,17 @@ export interface DebtListResponse {
   items: DebtListItemDto[];
   total: number;
   totalDebt: number;
+  /** Коли востаннє перераховувались баланси (ISO), null якщо даних немає. */
+  dataAsOf: string | null;
+}
+
+export interface DebtSummaryDto {
+  ready: boolean;
+  debtors: number;
+  totalDebt: number;
+  /** Боржники, що не платили 30+ днів або ніколи. */
+  overdue30: number;
+  dataAsOf: string | null;
 }
 
 export interface DebtLedgerRowDto {

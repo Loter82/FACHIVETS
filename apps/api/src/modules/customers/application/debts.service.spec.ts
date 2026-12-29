@@ -37,7 +37,7 @@ describe('DebtsService.list', () => {
   it('прохід журналу не завершено: порожньо й без читання балансів', async () => {
     const { service, rawCalls } = make({ cursor: { watermarkHex: '2026-12-28T09:00:00.000Z', lastSuccessAt: null } });
     const out = await service.list('t', undefined, {});
-    expect(out).toEqual({ ready: false, items: [], total: 0, totalDebt: 0 });
+    expect(out).toEqual({ ready: false, items: [], total: 0, totalDebt: 0, dataAsOf: null });
     expect(rawCalls).toHaveLength(0);
   });
 
@@ -158,5 +158,107 @@ describe('CustomersController: порядок маршрутів', () => {
     expect(names.indexOf('debtDetail')).toBeGreaterThan(-1);
     expect(names.indexOf('debts')).toBeLessThan(names.indexOf('profile'));
     expect(names.indexOf('debtDetail')).toBeLessThan(names.indexOf('profile'));
+  });
+
+  it('debtSummary оголошено раніше за debtDetail, інакше "summary" піде в ParseIntPipe', () => {
+    const names = Object.getOwnPropertyNames(CustomersController.prototype);
+    expect(names.indexOf('debtSummary')).toBeGreaterThan(-1);
+    expect(names.indexOf('debtSummary')).toBeLessThan(names.indexOf('debtDetail'));
+  });
+});
+
+type Captured = { sql: string; values: unknown[] };
+const cap = (q: unknown): Captured => q as Captured;
+
+describe('DebtsService.list: фільтри й сортування', () => {
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-28T10:00:00Z')); // у Києві 12:00
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('фільтр never: лише ті, хто не платив', async () => {
+    const { service, rawCalls } = make({ raw: [[]] });
+    await service.list('t', undefined, { filter: 'never' });
+    expect(cap(rawCalls[0]).sql).toContain('"lastPaymentAt" IS NULL');
+  });
+
+  it('фільтр d10: межа = київський "зараз" мінус 10 днів, ті, хто не платив, теж входять', async () => {
+    const { service, rawCalls } = make({ raw: [[]] });
+    await service.list('t', undefined, { filter: 'd10' });
+    const c = cap(rawCalls[0]);
+    expect(c.sql).toContain('"lastPaymentAt" IS NULL OR');
+    expect(c.values).toContainEqual(new Date('2026-12-18T12:00:00.000Z'));
+  });
+
+  it('фільтр d20 і d30 дають свої межі', async () => {
+    const a = make({ raw: [[]] });
+    await a.service.list('t', undefined, { filter: 'd20' });
+    expect(cap(a.rawCalls[0]).values).toContainEqual(new Date('2026-12-08T12:00:00.000Z'));
+    const b = make({ raw: [[]] });
+    await b.service.list('t', undefined, { filter: 'd30' });
+    expect(cap(b.rawCalls[0]).values).toContainEqual(new Date('2026-11-28T12:00:00.000Z'));
+  });
+
+  it('без фільтра межі за давністю немає', async () => {
+    const { service, rawCalls } = make({ raw: [[]] });
+    await service.list('t', undefined, { filter: 'all' });
+    expect(cap(rawCalls[0]).sql).not.toContain('"lastPaymentAt" IS NULL');
+  });
+
+  it('lastPurchase: порожні значення завжди в кінці', async () => {
+    for (const order of ['asc', 'desc'] as const) {
+      const { service, rawCalls } = make({ raw: [[]] });
+      await service.list('t', undefined, { sort: 'lastPurchase', order });
+      expect(cap(rawCalls[0]).sql).toContain('NULLS LAST');
+    }
+  });
+
+  it('debt asc: найменший борг першим', async () => {
+    const { service, rawCalls } = make({ raw: [[]] });
+    await service.list('t', undefined, { sort: 'debt', order: 'asc' });
+    expect(cap(rawCalls[0]).sql).toContain('b."balance" DESC');
+  });
+
+  it('усі сортування закінчуються тай-брейком по partnerId', async () => {
+    for (const sort of ['debt', 'lastPayment', 'lastPurchase', 'name'] as const) {
+      const { service, rawCalls } = make({ raw: [[]] });
+      await service.list('t', undefined, { sort });
+      const sql = cap(rawCalls[0]).sql.replace(/\s+/g, ' ');
+      expect(sql).toMatch(/ORDER BY [^]*b\."partnerId" ASC\s+LIMIT/);
+    }
+  });
+
+  it('dataAsOf береться з рядка відповіді', async () => {
+    const { service } = make({
+      raw: [[{ partnerId: 1, name: 'А', phones: [], debt: 5, lastPaymentAt: null, lastPaymentSum: null,
+        lastPurchaseAt: null, total_count: 1n, total_debt: 5, data_as_of: new Date('2026-12-28T09:59:00Z') }]],
+    });
+    expect((await service.list('t', undefined, {})).dataAsOf).toBe('2026-12-28T09:59:00.000Z');
+  });
+});
+
+describe('DebtsService.summary', () => {
+  it('скан не завершено: нулі без читання балансів', async () => {
+    const { service, rawCalls } = make({ cursor: { watermarkHex: 'x', lastSuccessAt: null } });
+    expect(await service.summary('t', undefined)).toEqual({
+      ready: false, debtors: 0, totalDebt: 0, overdue30: 0, dataAsOf: null,
+    });
+    expect(rawCalls).toHaveLength(0);
+  });
+
+  it('мапить рядок у числа', async () => {
+    const { service } = make({
+      raw: [[{ debtors: 105n, total_debt: 1803315, overdue30: 40n, data_as_of: new Date('2026-12-28T09:59:00Z') }]],
+    });
+    expect(await service.summary('t', undefined)).toEqual({
+      ready: true, debtors: 105, totalDebt: 1803315, overdue30: 40, dataAsOf: '2026-12-28T09:59:00.000Z',
+    });
+  });
+
+  it('немає балансів: нулі й dataAsOf null', async () => {
+    const { service } = make({ raw: [[{ debtors: 0n, total_debt: null, overdue30: 0n, data_as_of: null }]] });
+    expect(await service.summary('t', undefined)).toEqual({
+      ready: true, debtors: 0, totalDebt: 0, overdue30: 0, dataAsOf: null,
+    });
   });
 });
