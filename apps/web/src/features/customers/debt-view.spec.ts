@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { levelClass, levelText, wallDate, wallDateTime } from './debt-view';
+import {
+  DEBT_FILTERS,
+  DEBT_SORTS,
+  dialHref,
+  groupByDay,
+  levelClass,
+  levelText,
+  levelTone,
+  wallDate,
+  wallDateTime,
+} from './debt-view';
 
 describe('debt-view', () => {
   it('levelClass для п’яти рівнів', () => {
@@ -19,5 +29,38 @@ describe('debt-view', () => {
     expect(wallDate('2026-12-27T23:30:00.000Z')).toBe('27.12.2026');
     expect(wallDateTime('2026-12-27T13:06:00.000Z')).toContain('13:06');
     expect(wallDate(null)).toBe('—');
+  });
+
+  it('levelTone для п’яти рівнів', () => {
+    expect(levelTone('never')).toBe('text-[#FF8A8A]');
+    expect(levelTone('critical')).toBe('text-[#FF8A8A]');
+    expect(levelTone('high')).toBe('text-[#FBBF24]');
+    expect(levelTone('warn')).toBe('text-[#FDE68A]');
+    expect(levelTone('ok')).toBe('text-[#A6A6AE]');
+  });
+
+  it('groupByDay групує по даті й зберігає порядок', () => {
+    const rows = [
+      { at: '2026-12-28T10:00:00.000Z', n: 1 },
+      { at: '2026-12-28T08:00:00.000Z', n: 2 },
+      { at: '2026-12-27T13:06:00.000Z', n: 3 },
+    ];
+    const g = groupByDay(rows);
+    expect(g.map((x) => x.day)).toEqual(['2026-12-28', '2026-12-27']);
+    expect(g[0]!.rows.map((r) => r.n)).toEqual([1, 2]);
+    expect(groupByDay([])).toEqual([]);
+  });
+
+  it('dialHref', () => {
+    expect(dialHref('+38 (050) 111-22-33')).toBe('tel:+380501112233');
+    expect(dialHref('050 111 22 33')).toBe('tel:0501112233');
+    expect(dialHref('12')).toBeNull();
+    expect(dialHref('')).toBeNull();
+  });
+
+  it('списки сортувань і фільтрів', () => {
+    expect(DEBT_SORTS[0]!.value).toBe('debt');
+    expect(DEBT_SORTS.map((s) => s.defaultOrder)).toEqual(['desc', 'asc', 'desc', 'asc']);
+    expect(DEBT_FILTERS.map((f) => f.value)).toEqual(['all', 'd10', 'd20', 'd30', 'never']);
   });
 });
