@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Package, RefreshCw, Users, Zap } from 'lucide-react';
+import { Package, RefreshCw, Users, Wallet, Zap } from 'lucide-react';
 import type { TopProductDto } from '@unipro-crm/shared-types';
 import { fmt } from '@/shared/lib/format';
 import { signedProfit } from '@/shared/lib/profit';
+import { useDebtSummary } from '@/features/customers/debt-hooks';
 import { PERIODS, type DashboardViewProps } from '../components/DashboardView';
 import { Card, DataAsOf, Empty, Row, initials, useDashboardActions } from './ui';
 
@@ -13,6 +14,8 @@ export function MobileDashboard(props: Props) {
   const { period, kpi, timeline, loading, customRange } = props;
   const actions = useDashboardActions();
   const a = actions.data;
+  const debts = useDebtSummary();
+  const debt = debts.data;
   const total = a ? a.reorder.length + a.priceRises.length + a.lostCustomers.length : 0;
   const periodLabel = PERIODS.find((p) => p.value === period)?.label ?? '';
   const syncing = props.triggeringSync || !!props.syncSummary?.running;
@@ -90,6 +93,9 @@ export function MobileDashboard(props: Props) {
         <Action to="/today" label="Актуальне" badge={total} primary>
           <Zap size={24} aria-hidden />
         </Action>
+        <Action to="/debts" label="Борги" badge={debt?.ready ? debt.overdue30 : undefined}>
+          <Wallet size={24} aria-hidden />
+        </Action>
         <Action to="/customers" label="Клієнти">
           <Users size={24} aria-hidden />
         </Action>
@@ -113,6 +119,26 @@ export function MobileDashboard(props: Props) {
             'Рахуємо…'
           )}
         </div>
+      </Link>
+
+      <Link to="/debts" className="block rounded-[22px] bg-[#1B1B1F] px-4 py-3.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <div className="text-base font-semibold">Борги</div>
+          <div className="text-xs text-[#A6A6AE]">{debt?.ready && <DataAsOf at={debt.dataAsOf} />}</div>
+        </div>
+        {debt?.ready ? (
+          <>
+            <div className="pt-1 text-2xl font-bold tabular-nums text-[#FF8A8A]">{fmt.money(debt.totalDebt)}</div>
+            <div className="pt-0.5 text-[13px] text-[#A6A6AE]">
+              {debt.debtors} боржників ·{' '}
+              <b className={debt.overdue30 > 0 ? 'text-[#FBBF24]' : 'text-[#F5F5F7]'}>{debt.overdue30}</b> не платили 30+ дн.
+            </div>
+          </>
+        ) : (
+          <div className="pt-1 text-[13px] text-[#A6A6AE]">
+            {debts.isError ? 'Не вдалося завантажити' : debt ? 'Дані завантажуються' : 'Рахуємо…'}
+          </div>
+        )}
       </Link>
 
       {timeline && timeline.points.length > 0 && <Bars timeline={timeline} />}
