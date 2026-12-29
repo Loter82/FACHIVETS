@@ -7,6 +7,7 @@ import {
   levelClass,
   levelText,
   levelTone,
+  nextPage,
   wallDate,
   wallDateTime,
 } from './debt-view';
@@ -62,5 +63,12 @@ describe('debt-view', () => {
     expect(DEBT_SORTS[0]!.value).toBe('debt');
     expect(DEBT_SORTS.map((s) => s.defaultOrder)).toEqual(['desc', 'asc', 'desc', 'asc']);
     expect(DEBT_FILTERS.map((f) => f.value)).toEqual(['all', 'd10', 'd20', 'd30', 'never']);
+  });
+
+  it('nextPage: наступна сторінка або undefined', () => {
+    expect(nextPage(25, 60, 1)).toBe(2);
+    expect(nextPage(50, 60, 2)).toBe(3);
+    expect(nextPage(60, 60, 3)).toBeUndefined();
+    expect(nextPage(0, 0, 1)).toBeUndefined();
   });
 });

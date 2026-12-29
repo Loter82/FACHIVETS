@@ -94,3 +94,8 @@ export function dialHref(phone: string): string | null {
   if (digits.length < 7) return null;
   return `tel:${phone.trim().startsWith('+') ? '+' : ''}${digits}`;
 }
+
+/** Наступна сторінка для «Показати ще»: undefined, коли все вже завантажено. */
+export function nextPage(loaded: number, total: number, page: number): number | undefined {
+  return loaded < total ? page + 1 : undefined;
+}

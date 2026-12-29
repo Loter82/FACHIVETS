@@ -5,6 +5,7 @@ import { AppLayout } from '@/widgets/layout/AppLayout';
 import { TodayPage } from '@/features/dashboard/mobile/TodayPage';
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
 import { CustomersListPage } from '@/features/customers/CustomersListPage';
+import { DebtsPage } from '@/features/customers/DebtsPage';
 import { DebtDetailPage } from '@/features/customers/DebtDetailPage';
 import { CustomerProfilePage } from '@/features/customers/CustomerProfilePage';
 import { StockPage } from '@/features/stock/StockPage';
@@ -52,6 +53,7 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="today" element={<TodayPage />} />
         <Route path="customers" element={<CustomersListPage />} />
+        <Route path="debts" element={<DebtsPage />} />
         <Route path="customers/debts/:partnerId" element={<DebtDetailPage />} />
         <Route path="customers/:id" element={<CustomerProfilePage />} />
         <Route path="stock" element={<StockPage />} />
