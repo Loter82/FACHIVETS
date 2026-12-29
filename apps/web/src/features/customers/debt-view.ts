@@ -99,3 +99,16 @@ export function dialHref(phone: string): string | null {
 export function nextPage(loaded: number, total: number, page: number): number | undefined {
   return loaded < total ? page + 1 : undefined;
 }
+
+/** Колір суми в журналі для темної теми. */
+export function kindTone(kind: LedgerKind): string {
+  switch (kind) {
+    case 'purchase':
+      return 'text-[#FF8A8A]';
+    case 'payment':
+    case 'return':
+      return 'text-[#4ADE80]';
+    default:
+      return 'text-[#A6A6AE]';
+  }
+}

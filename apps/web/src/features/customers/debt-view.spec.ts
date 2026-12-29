@@ -4,6 +4,7 @@ import {
   DEBT_SORTS,
   dialHref,
   groupByDay,
+  kindTone,
   levelClass,
   levelText,
   levelTone,
@@ -70,5 +71,13 @@ describe('debt-view', () => {
     expect(nextPage(50, 60, 2)).toBe(3);
     expect(nextPage(60, 60, 3)).toBeUndefined();
     expect(nextPage(0, 0, 1)).toBeUndefined();
+  });
+
+  it('kindTone для видів операцій', () => {
+    expect(kindTone('purchase')).toBe('text-[#FF8A8A]');
+    expect(kindTone('payment')).toBe('text-[#4ADE80]');
+    expect(kindTone('return')).toBe('text-[#4ADE80]');
+    expect(kindTone('supplier')).toBe('text-[#A6A6AE]');
+    expect(kindTone('other')).toBe('text-[#A6A6AE]');
   });
 });
