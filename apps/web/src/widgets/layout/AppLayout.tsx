@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isDarkRoute } from './dark-route';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import {
@@ -44,8 +45,7 @@ export function AppLayout() {
   const clear = useAuthStore((s) => s.clear);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const style = useDashboardStyle((s) => s.style);
-  // Темний фон — лише на нових екранах; решта сторінок лишається світлою.
-  const dark = location.pathname === '/today' || (location.pathname === '/' && style === 'new');
+  const dark = isDarkRoute(location.pathname, style);
 
   // PLATFORM_ADMIN не має справи з CRM-виглядом — редіректимо у /platform.
   useEffect(() => {
